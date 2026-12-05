@@ -1,6 +1,6 @@
 <?php
 /* The report's anonymiser (include/ac-anon.php) against the example AS6706T of tests/mkserver.sh (kit/render/hwfx host
- * unraid-as6706t: four SATA drives, two NVMe). Every drive serial must be known from what the server has even without
+ * asustor-as6706t: four SATA drives, two NVMe). Every drive serial must be known from what the server has even without
  * Unraid's state files: NVMe in sysfs device/serial; SATA (no such attribute) in VPD page 0x80 and udev's database.
  * The truth is the host's lsblk.json. Run: php tests/anon-test.php <server dir> */
 $K = $argv[1];
@@ -10,7 +10,7 @@ $fail = 0;
 $is = function (string $what, $got, $want) use (&$fail) {
   if ($got === $want) echo "ok   $what\n"; else { echo "FAIL $what: got " . json_encode($got) . ', want ' . json_encode($want) . "\n"; $fail = 1; }
 };
-$sn = []; foreach (hwfx_json(__DIR__ . '/../kit/render/hwfx/hosts/unraid-as6706t', 'lsblk')['blockdevices'] as $b) if (($b['serial'] ?? '') !== '' && $b['tran'] !== 'usb') $sn[$b['kname']] = $b['serial'];
+$sn = []; foreach (hwfx_json(__DIR__ . '/../kit/render/hwfx/hosts/asustor-as6706t', 'lsblk')['blockdevices'] as $b) if (($b['serial'] ?? '') !== '' && $b['tran'] !== 'usb') $sn[$b['kname']] = $b['serial'];
 $known = function () use ($K) { return acs_anon_known(['disks_ini' => "$K/none", 'devs_ini' => "$K/none", 'block' => "$K/sys/block", 'udevdata' => "$K/run/udev/data",
   'usbdev' => "$K/none", 'dmi' => "$K/none", 'hostname' => "$K/none", 'passwd' => "$K/none", 'bylabel' => "$K/none"]); };
 $k = $known();
