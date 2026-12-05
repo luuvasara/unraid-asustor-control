@@ -22,7 +22,7 @@ cp "$HERE/src/usr/local/emhttp/plugins/asustor-control/default/asustor-control.c
 printf '{"state":"ok","kernel":"6.18.58-Unraid","missing":[],"not_installed":[],"optional_missing":["leds_gpio","gpio_keys_polled"],"message":"Asustor drivers loaded on kernel 6.18.58-Unraid."}\n' >"$S/drivers.json"
 printf '#!/bin/bash\ncase "$*" in *-t*) echo "-[0000:00]-+-00.0  Intel Corporation Device [8086:4e24]\n           +-1c.0-[01]----00.0  ASMedia Technology Inc. ASM1166 Serial ATA Controller [1b21:1166]" ;; *) echo "01:00.0 SATA controller [0106]: ASMedia Technology Inc. ASM1166 Serial ATA Controller [1b21:1166] (rev 02)" ;; esac\n' >"$K/bin/lspci"
 printf '#!/bin/bash\necho "Bus 001 Device 001: ID 1d6b:0002 Linux Foundation 2.0 root hub"\n' >"$K/bin/lsusb"
-printf '#!/bin/bash\necho "[    0.000000] DMI: Intel Corporation Jasper Lake Client Platform/Jasper Lake Client Platform, BIOS V1.21 11/23/2022"\necho "[    2.345678] ata1: SATA link up 6.0 Gbps (SStatus 133 SControl 300)"\necho "[    5.100000] asustor: found AS6706"\n' >"$K/bin/dmesg"
+printf '#!/bin/bash\necho "[    0.000000] DMI: Intel Corporation Jasper Lake Client Platform/Jasper Lake Client Platform, BIOS V9.99 01/01/2025"\necho "[    2.345678] ata1: SATA link up 6.0 Gbps (SStatus 133 SControl 300)"\necho "[    5.100000] asustor: found AS6706"\n' >"$K/bin/dmesg"
 chmod 755 "$K/bin/"*
 # the hardware monitor's chart file: 12 hours, one line every 30 s ending now, "ts,pwm,cpu,drive,rpm"; a disk-driven ramp
 # 40 to 30 minutes ago (made-up values; RPM follows the measured fan curve shape 577 + 8.4 * PWM)

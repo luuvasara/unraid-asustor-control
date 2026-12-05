@@ -41,7 +41,7 @@ for theme in black white gray azure; do
   grep -q 'id="st-fan-rpm">[0-9]* RPM' "$D" && grep -q 'nvme1n1 (NVMe)' "$D" && grep -q 'id="lcd-line1">Disk:43C' "$D" && ok "$theme: Overview: hardware monitor, drive list with NVMe, LCD preview (live)" || bad "$theme: live status"
   grep -q 'id="ac-bay-list"' "$D" && grep -q 'id="cfg-bay-confirmed"' "$D" && grep -q 'id="cfg-lcd-port"' "$D" && ok "$theme: LCD and LEDs and Buttons tabs with Bay order confirmed" || bad "$theme: lcd/leds"
   grep -q 'id="ac-history"' "$D" && grep -q 'class="uplot' "$D" && grep -q 'Hottest drive (°C)' "$D" && ok "$theme: History: graphs and table" || bad "$theme: history"
-  grep -q 'ASMedia ASM1166' "$D" && grep -q 'port 1 (ata1)' "$D" && grep -q 'The CPU has no idle states' "$D" && grep -q 'Phoenix Technologies Ltd. V1.21' "$D" && ok "$theme: Hardware: controller, ports, known issues, BIOS" || bad "$theme: hardware"
+  grep -q 'ASMedia ASM1166' "$D" && grep -q 'port 1 (ata1)' "$D" && grep -q 'The CPU has no idle states' "$D" && grep -q 'Phoenix Technologies Ltd. V9.99' "$D" && ok "$theme: Hardware: controller, ports, known issues, BIOS" || bad "$theme: hardware"
   grep -q 'Report unsupported hardware' "$D" && grep -q "$VER" "$D" && grep -q 'Asustor Control is by the Asustor Control project' "$D" && grep -q 'General Public License' "$D" && ok "$theme: Report and About" || bad "$theme: report/about"
   if grep -E "PHP (Warning|Fatal|Parse|Notice|Deprecated)" "$web.log" | head -5; then bad "$theme: PHP errors"; fi
 done
