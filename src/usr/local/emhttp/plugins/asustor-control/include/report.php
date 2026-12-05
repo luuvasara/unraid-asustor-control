@@ -31,7 +31,7 @@ try {
   $script = dirname(__DIR__) . '/scripts/ac-report';
   $raw = (string)shell_exec('timeout 90 /bin/bash ' . escapeshellarg($script) . ' 2>&1') . acs_report_view();
   $r = acs_root();
-  $known = acs_anon_known(['disks_ini' => "$r/var/local/emhttp/disks.ini", 'devs_ini' => "$r/var/local/emhttp/devs.ini", 'block' => "$r/sys/block",
+  $known = acs_anon_known(['disks_ini' => "$r/var/local/emhttp/disks.ini", 'devs_ini' => "$r/var/local/emhttp/devs.ini", 'block' => "$r/sys/block", 'udevdata' => "$r/run/udev/data",
                            'usbdev' => "$r/sys/bus/usb/devices", 'dmi' => "$r/sys/class/dmi/id", 'hostname' => "$r/etc/hostname", 'passwd' => "$r/etc/passwd",
                            'bylabel' => "$r/dev/disk/by-label"]);
   [$text, $n] = acs_anonymise($raw, $known);

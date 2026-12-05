@@ -160,6 +160,10 @@ php "$HERE"/kit/bin/page-scope.php "$HERE"/src/usr/local/emhttp/plugins/$NAME/*.
 README=$HERE/README.md; [ -f "$README" ] || README=$HERE/README.public.md   # the private tree keeps it as README.public.md
 for f in "$HERE"/docs/screenshots/*.png; do grep -q "($(basename "$f"))\|/$(basename "$f"))" "$README" && ok "README shows $(basename "$f")" || bad "README does not reference $f"; done
 
+# the report's anonymiser knows every drive serial of the example server, SATA ones too (they have no sysfs "serial")
+AK=$HERE/tests/.work/anon-server; mkdir -p "$HERE/tests/.work"
+if bash "$HERE/tests/mkserver.sh" "$AK" >/dev/null && out=$(php "$HERE/tests/anon-test.php" "$AK" 2>&1); then ok "anonymiser: $(grep -c '^ok' <<<"$out") checks"; else bad "anonymiser:"; grep -v '^ok' <<<"${out:-}"; fi
+
 # LED/button/driver-watchdog scripts against fake sysfs trees
 if bash "$HERE"/tests/test-leds.sh; then ok "test-leds.sh"; else bad "test-leds.sh"; fi
 

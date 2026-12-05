@@ -4,7 +4,9 @@
  * (<serial-1>, <mac-1>, <wwn-1>, <uuid-1>, <partuuid-1>, <label-1>, <host-1>, <ip-1>, <ipv6-1>, <user-1>).
  * Two passes:
  *   1. known values read from this server (acs_anon_known): disk serials from Unraid's disk ids (disks.ini, devs.ini: flash
- *      and every disk) and from sysfs, USB serials (/sys/bus/usb/devices/<dev>/serial, root hubs excepted), DMI serials and UUID,
+ *      and every disk) and from sysfs (NVMe: device/serial; SATA and SAS drives have no such attribute, their serial is in
+ *      SCSI VPD page 0x80, device/vpd_pg80) and udev's database (/run/udev/data: ID_SERIAL_SHORT, ID_SERIAL, ID_SCSI_SERIAL),
+ *      USB serials (/sys/bus/usb/devices/<dev>/serial, root hubs excepted), DMI serials and UUID,
  *      the hostname, the users of /etc/passwd with uid >= 1000, filesystem labels (by-label);
  *   2. patterns, for anything not known in advance: MAC addresses, WWNs (0x5 + 15 hex, naa./wwn- forms, smartctl "LU WWN"), UUIDs,
  *      MBR PARTUUIDs (8 hex-2 hex), LABEL=/UUID=/PARTUUID= values, IPv4 and IPv6 addresses, and serial-number fields
@@ -35,6 +37,14 @@ function acs_anon_known(array $p): array {
   foreach (['product_serial', 'board_serial', 'chassis_serial'] as $f) $k['serial'][] = acs_read("$dmi/$f");
   $k['uuid'][] = acs_read("$dmi/product_uuid");
   foreach (glob(($p['block'] ?? '/sys/block') . '/*/device/serial') ?: [] as $f) $k['serial'][] = acs_read($f);
+  // SATA/SAS: VPD page 0x80 = peripheral byte, page code 0x80, 2-byte length, the serial (padded with blanks)
+  foreach (glob(($p['block'] ?? '/sys/block') . '/*/device/vpd_pg80') ?: [] as $f) {
+    $v = @file_get_contents($f, false, null, 0, 512);
+    if (is_string($v) && strlen($v) > 4 && ord($v[1]) === 0x80) $k['serial'][] = trim(substr($v, 4, unpack('n', substr($v, 2, 2))[1]), " \0\t\r\n");
+  }
+  // udev's database of every block device: the serial alone and with the model in front (as in the by-id links)
+  foreach (glob(($p['udevdata'] ?? '/run/udev/data') . '/b*') ?: [] as $f)
+    foreach (acs_lines($f) as $l) if (preg_match('/^E:ID_(SERIAL_SHORT|SERIAL|SCSI_SERIAL)=(.+)$/', $l, $m)) $k['serial'][] = $m[2];
   foreach (glob(($p['block'] ?? '/sys/block') . '/*/device/wwid') ?: [] as $f) if (preg_match('/\s(\S{6,})\s*$/', acs_read($f), $m)) $k['serial'][] = $m[1];
   $k['host'][] = (string)gethostname();
   $k['host'][] = acs_read($p['hostname'] ?? '/etc/hostname');

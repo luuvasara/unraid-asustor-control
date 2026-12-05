@@ -2,6 +2,10 @@
 
 Copied by the build from the <CHANGES> block of asustor-control.plg; edit the .plg, not this file.
 
+## 2026.12.05a
+- Report: the anonymiser also takes SATA and SAS drive serials from the kernel (VPD page 0x80) and from udev, not only from Unraid's disk list and the NVMe serial attribute, so a drive serial is replaced also for a drive that Unraid does not list.
+- After updating, nothing needs restarting.
+
 ## 2026.11.09d
 - The behaviour log fix of 09c now also accepts the link in the form Unraid actually writes it (../cache/appdata, relative), not only /mnt/cache/appdata. Same checks as in 09c.
 
