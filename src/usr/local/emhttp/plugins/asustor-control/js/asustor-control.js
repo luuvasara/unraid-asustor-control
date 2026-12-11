@@ -7,11 +7,40 @@ var ajaxURL = '/plugins/asustor-control/include/ajax.php';
 var autoTimer = null;
 var unraidWarn = 45, unraidCrit = 55, unraidWarnSsd = 60;
 
-function post(action, extra) {
+// A request that fails (an HTTP error, no answer, a reply that is not JSON, or one with an "error" field) is shown next
+// to the control that sent it, ex. "Locate failed: HTTP 500 Internal Server Error.", and the promise stays pending, so
+// no success step runs on a reply that never came. Before, no caller handled a failure: the page kept its old values
+// without a word, and the driver install said "Installing..." for ever.
+var postLabels = {getStatus: 'Reading the status', getLeds: 'Reading the LEDs', locate: 'Locate', saveLedConfig: 'Saving the LED settings',
+    kmodsInstall: 'The driver install', getLog: 'Reading the action log', getLcdConfig: 'Reading the LCD settings',
+    saveLcdConfig: 'Saving the LCD settings', restartLcd: 'Restarting the LCD', stopLcd: 'Stopping the LCD', ledOn: 'LED On', ledOff: 'LED Off'};
+function failReason(x) {
+    if (x && x.reason) return x.reason;
+    if (x && x.status === 0) return 'no answer from the server';
+    if (x && x.status === 200) return 'the reply was not readable (not JSON)';
+    if (x && x.status) return 'HTTP ' + x.status + (x.statusText ? ' ' + x.statusText : '');
+    return String((x && x.message) || x);
+}
+function showFailure(action, where, x) {
+    var msg = (postLabels[action] || action) + ' failed: ' + failReason(x) + '.';
+    if (where === '#ac-status-text') $('#ac-status').removeClass('ac-status-ok ac-status-warning').addClass('ac-status-error');
+    else if (where === '#ac-leds-note') $(where).show();
+    else $(where).addClass('ac-hot');
+    $(where).text(msg);
+}
+function post(action, extra, where) {
     var data = {action: action};
     if (extra) { for (var k in extra) data[k] = extra[k]; }
-    return Promise.resolve($.post(ajaxURL, data));
+    return Promise.resolve($.post(ajaxURL, data)).then(function(r) {
+        r = parse(r);
+        if (r && !Array.isArray(r) && typeof r === 'object' && r.error) throw {reason: String(r.error)};
+        return r;
+    }).catch(function(x) {
+        showFailure(action, where || '#ac-status-text', x);
+        return new Promise(function() {});
+    });
 }
+function clearResult(where) { $(where).text('').removeClass('ac-hot'); }
 
 function parse(data) {
     if (typeof data === 'string') return JSON.parse(data);
@@ -25,7 +54,7 @@ function tempClass(t) {
 }
 
 function refreshStatus() {
-    post('getStatus').then(function(data) {
+    post('getStatus', null, '#ac-status-text').then(function(data) {
         data = parse(data);
         var lcdRun = data.lcd_running;
         var hw = data.hw || {};
@@ -115,7 +144,7 @@ function showDriverBanner(d) {
 
 var ledLabels = {none: 'Nothing', log: 'Log only', notify: 'Notification', locate: 'Locate all bays', script: 'Run script'};
 function refreshLeds() {
-    post('getLeds').then(function(data) {
+    post('getLeds', null, '#ac-leds-note').then(function(data) {
         data = parse(data);
         var L = data.leds, cfg = data.cfg || {};
         var note = '';
@@ -166,15 +195,17 @@ function refreshLeds() {
 }
 
 function locateBay(bay) {
-    post('locate', {bay: bay, seconds: 30}).then(function() { setTimeout(refreshLeds, 5500); });
+    clearResult('#ac-locate-result');
+    post('locate', {bay: bay, seconds: 30}, '#ac-locate-result').then(function() { setTimeout(refreshLeds, 5500); });
 }
 
 function saveLedConfig() {
+    clearResult('#ac-bay-note');
     post('saveLedConfig', {
         leds_enabled: $('#cfg-leds-enabled').val(), bay_ports: $('#cfg-bay-ports').val() || 'auto', bay_order_confirmed: $('#cfg-bay-confirmed').val(),
         copy_short: $('#cfg-copy-short').val(), copy_long: $('#cfg-copy-long').val(),
         long_press_s: $('#cfg-long-press').val()
-    }).then(function(data) {
+    }, '#ac-bay-note').then(function(data) {
         data = parse(data);
         $('#ac-bay-note').text(data.note || '');
         $('#tab-leds').data('loaded', false); setTimeout(refreshLeds, 2500);
@@ -182,8 +213,8 @@ function saveLedConfig() {
 }
 
 function kmodsInstall() {
-    $('#ac-kmods-result').text('Installing...');
-    post('kmodsInstall').then(function(data) {
+    clearResult('#ac-kmods-result'); $('#ac-kmods-result').text('Installing...');
+    post('kmodsInstall', null, '#ac-kmods-result').then(function(data) {
         data = parse(data);
         $('#ac-kmods-result').text((data.lines || []).join(' '));
         setTimeout(refreshAll, 3000);
@@ -191,8 +222,9 @@ function kmodsInstall() {
 }
 
 function refreshLog() {
-    post('getLog').then(function(data) {
+    post('getLog', null, '#ac-action-log').then(function(data) {
         data = parse(data);
+        $('#ac-action-log').removeClass('ac-hot');
         if (data.length === 0) {
             $('#ac-action-log').text('No actions yet.');
         } else {
@@ -204,7 +236,7 @@ function refreshLog() {
 }
 
 function loadLcdConfig() {
-    post('getLcdConfig').then(function(data) {
+    post('getLcdConfig', null, '#ac-lcd-result').then(function(data) {
         data = parse(data);
         $('#cfg-lcd-enabled').val(data.enabled !== 'false' ? 'true' : 'false');
         $('#cfg-lcd-port').val(data.port || '/dev/ttyS1');
@@ -227,15 +259,17 @@ function saveLcdConfig() {
         cycle_interval: $('#cfg-lcd-cycle').val(),
         screens: screens.join(','),
     };
-    post('saveLcdConfig', data).then(function() {
-        post('restartLcd').then(function() {
+    clearResult('#ac-lcd-result');
+    post('saveLcdConfig', data, '#ac-lcd-result').then(function() {
+        post('restartLcd', null, '#ac-lcd-result').then(function() {
             setTimeout(refreshAll, 2000);
         });
     });
 }
 
 function doAction(action) {
-    post(action).then(function() {
+    clearResult('#ac-action-result');
+    post(action, null, '#ac-action-result').then(function() {
         setTimeout(refreshAll, 2000);
     });
 }

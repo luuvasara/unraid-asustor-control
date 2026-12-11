@@ -103,6 +103,7 @@ $ac_ver = trim((string)@shell_exec('plugin version /boot/config/plugins/asustor-
     <button type="button" onclick="doAction('stopLcd')" class="ac-btn ac-btn-danger">Stop LCD</button>
     <button type="button" onclick="doAction('ledOn')" class="ac-btn ac-btn-primary">LED On</button>
     <button type="button" onclick="doAction('ledOff')" class="ac-btn ac-btn-danger">LED Off</button>
+    <span id="ac-action-result" role="status"></span>
     <label class="ac-auto"><input type="checkbox" id="ac-auto-refresh" checked> Auto-refresh (10 s)</label>
 </div>
 </div>

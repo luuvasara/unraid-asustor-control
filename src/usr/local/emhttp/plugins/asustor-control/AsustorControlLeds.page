@@ -14,7 +14,7 @@ Markdown="false"
     <div style="margin-bottom:16px;">
         <button onclick="locateBay(0)" class="ac-btn ac-btn-primary">Locate all bays (30 s)</button>
         <button onclick="locateBay('stop')" class="ac-btn">Stop locate</button>
-        <span id="ac-front-status" style="margin-left:12px;"></span>
+        <span id="ac-front-status" style="margin-left:12px;"></span> <span id="ac-locate-result" role="status"></span>
     </div>
 
     <dl>

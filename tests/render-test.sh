@@ -66,5 +66,14 @@ shot "http://127.0.0.1:$port/?tab=1" "$OUT/$NAME-overview-other-black.png"
 [ "$(curl -s -d action=bays "http://127.0.0.1:$port/plugins/$NAME/kit/enclosures.php")" = '{"ok":true,"bays":{}}' ] && ok "another board: no Main page labels" || bad "another board: labels"
 if grep -E "PHP (Warning|Fatal|Parse|Notice|Deprecated)" "$web.log" | head -5; then bad "another board: PHP errors"; fi
 render_cleanup
+# a failing endpoint (every request answers HTTP 500), with Unraid's jQuery in Chrome: each live part of the page says what
+# failed instead of keeping "Loading..." (before 2026.12.11b no request had a failure handler)
+web=$W/web-fail; stage_web "$web" || exit 1
+printf '<?php\nhttp_response_code(500);\necho "failed";\n' >"$web/plugins/$NAME/include/ajax.php"
+port=$(free_port); start_harness "$web" "$port" black "$TABS"
+dom "http://127.0.0.1:$port/?tab=1" "$W/dom-fail.html"; D=$W/dom-fail.html
+shot "http://127.0.0.1:$port/?tab=1" "$OUT/$NAME-overview-failing-black.png"
+grep -q 'id="ac-status-text">Reading the status failed: HTTP 500 Internal Server Error.<' "$D" && grep -q 'Reading the action log failed: HTTP 500' "$D" && grep -q 'id="ac-lcd-result" role="status" class="ac-hot">Reading the LCD settings failed: HTTP 500' "$D" && grep -q 'Reading the LEDs failed: HTTP 500' "$D" && ok "failing endpoint: status, action log, LCD and LED parts each say what failed" || bad "failing endpoint: $(grep -oE 'id="ac-(status-text|action-log|lcd-result|leds-note)"[^>]*>[^<]*' "$D")"
+render_cleanup
 [ $fail = 0 ] && echo "ALL PASSED" || echo FAILED
 exit $fail

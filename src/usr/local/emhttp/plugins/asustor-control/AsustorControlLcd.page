@@ -50,7 +50,7 @@ Markdown="false"
 
     <dl>
         <dt>&nbsp;</dt>
-        <dd><button onclick="saveLcdConfig()" class="ac-btn ac-btn-primary">Apply &amp; Restart</button></dd>
+        <dd><button onclick="saveLcdConfig()" class="ac-btn ac-btn-primary">Apply &amp; Restart</button> <span id="ac-lcd-result" role="status"></span></dd>
     </dl>
 
 </div>
