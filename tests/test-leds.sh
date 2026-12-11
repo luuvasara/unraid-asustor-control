@@ -236,6 +236,20 @@ rm -f "$R8"/lib/modules/$KV/modules.builtin
 printf 'PACKAGE NAME: asustor_pfd-20990101-%s-1\nFILE LIST:\nlib/modules/%s/kernel/drivers/leds/leds-gpio.ko.xz\nlib/modules/%s/kernel/drivers/input/keyboard/gpio_keys_polled.ko.xz\n' "$KV" "$KV" "$KV" > "$R8"/var/log/packages/asustor_pfd-20990101-$KV-1
 out=$(kmo "$R8" 'modprobe leds-gpio' load); rc=$?
 check "kmods: another package's driver does not load -> exit 7, no 'Using' line" "[ $rc -eq 7 ] && grep -q 'Not loaded on kernel $KV: leds-gpio' <<<\"\$out\" && ! grep -q '^Using' <<<\"\$out\""
+# remove: only with our package installed; modules of another provider stay loaded
+out=$(kmo "$R8" '' remove); rc=$?
+check "kmods remove: another provider, our package not installed -> nothing unloaded, nothing removed" "[ $rc -eq 0 ] && ! grep -q 'would run' <<<\"\$out\" && grep -q 'not installed; nothing was unloaded or removed' <<<\"\$out\""
+mkdir -p "$R7"/var/log/packages
+out=$(kmo "$R7" '' remove); rc=$?
+check "kmods remove: no provider, our package not installed -> nothing unloaded, nothing removed" "[ $rc -eq 0 ] && ! grep -q 'would run' <<<\"\$out\" && grep -q 'not installed; nothing was unloaded or removed' <<<\"\$out\""
+touch "$R7"/var/log/packages/asustor-ledkeys-kmod-6.18.58_Unraid-x86_64-1
+out=$(kmo "$R7" '' remove); rc=$?
+check "kmods remove: our package installed, no other provider -> modules unloaded, package removed (control)" \
+  "[ $rc -eq 0 ] && grep -q 'would run: /sbin/rmmod leds_gpio' <<<\"\$out\" && grep -q 'would run: /sbin/rmmod gpio_keys_polled' <<<\"\$out\" && grep -q 'would run: removepkg asustor-ledkeys-kmod-6.18.58_Unraid-x86_64-1\$' <<<\"\$out\" && grep -qx 'LED/button modules removed.' <<<\"\$out\""
+touch "$R8"/var/log/packages/asustor-ledkeys-kmod-6.18.58_Unraid-x86_64-1
+out=$(kmo "$R8" '' remove); rc=$?
+check "kmods remove: our package installed next to another provider -> package removed, modules stay loaded" \
+  "[ $rc -eq 0 ] && ! grep -q 'rmmod' <<<\"\$out\" && grep -q 'would run: removepkg asustor-ledkeys-kmod-6.18.58_Unraid-x86_64-1\$' <<<\"\$out\" && grep -q 'stay loaded' <<<\"\$out\""
 
 # ---------------------------------------------------------------- rc.asustor-control and asustor-lcd in a fake root
 # Both take ASUSTOR_SYSROOT like the other scripts. Without it every path must be the server's own.

@@ -10,7 +10,8 @@
 #   status   print what is known for the running kernel (exit 0 = build available)
 #   install  fetch (flash cache first, then the repository) + verify + installpkg + load
 #   load     same as install but never downloads (used at boot from the flash cache)
-#   remove   unload and removepkg
+#   remove   unload and removepkg, only when the add-on package is installed; modules that come
+#            from another package or the kernel are left loaded
 #
 # Temporary: these modules are offered to the Asustor Platform Drivers plugin (Terebi42). Once a
 # package other than ours (or the kernel itself) provides leds-gpio and gpio_keys_polled for the
@@ -112,8 +113,17 @@ install|load)
     [ -d "$R/sys/module/asustor" ] || echo "note: the asustor platform driver is not loaded, so there are no LEDs/buttons to bind to."
     echo "LED/button modules loaded for kernel $KV." ;;
 remove)
-    for m in gpio_keys_polled leds_gpio ledtrig_heartbeat ledtrig_timer; do run /sbin/rmmod "$m" 2>/dev/null; done
-    lookup && run removepkg "${FILE%.txz}" >/dev/null 2>&1
-    echo "LED/button modules removed." ;;
+    # Only what the add-on package put there is ours to unload: modules from another package or the
+    # kernel stay loaded, and without our package there is nothing to remove.
+    OURS=$(cd "$R/var/log/packages" 2>/dev/null && ls -d asustor-ledkeys-kmod-* 2>/dev/null)
+    if [ -z "$OURS" ]; then echo "The add-on package is not installed; nothing was unloaded or removed."; exit 0; fi
+    if P=$(provider); then
+        for p in $OURS; do run removepkg "$p" >/dev/null 2>&1; done
+        echo "Add-on package removed; leds-gpio/gpio-keys-polled come from $P and stay loaded."
+    else
+        for m in gpio_keys_polled leds_gpio ledtrig_heartbeat ledtrig_timer; do run /sbin/rmmod "$m" 2>/dev/null; done
+        for p in $OURS; do run removepkg "$p" >/dev/null 2>&1; done
+        echo "LED/button modules removed."
+    fi ;;
 *) echo "Usage: $0 {status|install|load|remove}"; exit 1 ;;
 esac
