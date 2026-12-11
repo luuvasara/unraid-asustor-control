@@ -157,7 +157,7 @@ check "leds: daemon CPU < 2% of one core" "awk -v p=$pct 'BEGIN{exit !(p < 2)}'"
 check "leds: TERM restores a plain panel (status steady on, reds off)" "[ \"\$(cat $L/green:status/brightness)\" = 1 ] && [ \"\$(cat $L/sata3:red:disk/brightness)\" = 0 ] && [ ! -f $R4/var/run/asustor-leds.pid ]"
 # what the daemon says on stderr ends up in /var/log/asustor-leds.log, which nothing rotates: with empty bays (4 and 6 here)
 # it must stay at its start line, not grow by an error line per empty bay every 5 s
-check "leds: stderr of all runs above holds nothing but start lines" "[ -s $T/leds.err ] && ! grep -vE '^asustor-leds (started: |: no Asustor LED devices)' $T/leds.err | grep -m3 ."
+check "leds: stderr of all runs above holds nothing but start lines" "[ -s $T/leds.err ] && ! grep -vE '^asustor-leds( started: |: no Asustor LED devices)' $T/leds.err | grep -m3 ."
 # the loop's timer is a FIFO; when it cannot be set up the daemon must not start (it would spin without a pause)
 RF=$T/ledsf; mkroot "$RF"; mkdir -p "$RF"/var/run/asustor-leds.tick/x
 t0=$(date +%s%N); ASUSTOR_SYSROOT=$RF ASUSTOR_ONESHOT=30 timeout 30 bash "$BIN"/asustor-leds 2>"$T/ledsf.err"; rc=$?; t1=$(date +%s%N)
@@ -301,11 +301,12 @@ check "rc: without ASUSTOR_SYSROOT every path is the server's own" "[ \"\$GOT_RC
 check "lcd: without ASUSTOR_SYSROOT every path is the server's own" "[ \"\$GOT_LCD\" = \"\$WANT_LCD\" ]"
 GOT_RC=$(vars "$RC" /fake); GOT_LCD=$(vars "$BIN"/asustor-lcd /fake)
 check "rc, lcd: with ASUSTOR_SYSROOT the same paths under it" "[ \"\$GOT_RC\" = \"\${WANT_RC//=\\//=/fake/}\" ] && [ \"\$GOT_LCD\" = \"\${WANT_LCD//=\\//=/fake/}\" ]"
-# no other absolute path is left outside the prefix (the time-zone database and the port's default name excepted)
-LEFT=$(for f in "$RC" "$BIN"/asustor-lcd; do sed -e 's#[0-9]*>/dev/null##g' -e 's#"\$R"/#R/#g' "$f" | grep -nE '(^|[ "=(<>])/(var|usr|sys|boot|dev|proc|mnt|etc)/' | grep -vE '^[0-9]+: *#|/usr/share/zoneinfo/|cfg port /dev/ttyS1|Usage:'; done)
+# no other absolute path is left outside the prefix (the time-zone database, the port's default name and the kernel's own
+# record of a running daemon, /proc/<pid>/cmdline, excepted)
+LEFT=$(for f in "$RC" "$BIN"/asustor-lcd; do sed -e 's#[0-9]*>/dev/null##g' -e 's#"\$R"/#R/#g' "$f" | grep -nE '(^|[ "=(<>])/(var|usr|sys|boot|dev|proc|mnt|etc)/' | grep -vE '^[0-9]+: *#|/usr/share/zoneinfo/|cfg port /dev/ttyS1|Usage:|"/proc/\$1/cmdline"'; done)
 check "rc, lcd: no absolute path outside the prefix" "[ -z \"\$LEFT\" ]"
 TR=$(env -u ASUSTOR_SYSROOT bash -x "$RC" status 2>&1)   # read-only: looks at four pid files
-check "rc: status without ASUSTOR_SYSROOT looks at /var/run" "grep -q -- '-f /var/run/asustor-lcd.pid' <<<\"\$TR\" && grep -q -- '-f /var/run/asustor-buttons.pid' <<<\"\$TR\""
+check "rc: status without ASUSTOR_SYSROOT looks at /var/run" "grep -qE -- '(-f|cat) /var/run/asustor-lcd.pid' <<<\"\$TR\" && grep -qE -- '(-f|cat) /var/run/asustor-buttons.pid' <<<\"\$TR\""
 
 R9=$T/rc; mkroot "$R9"; mkdir -p "$R9"/usr/local/bin "$R9"/var/log "$R9"/dev "$R9"/sys/class/hwmon/hwmon0
 echo it8625 > "$R9"/sys/class/hwmon/hwmon0/name; echo 133 > "$R9"/sys/class/hwmon/hwmon0/pwm1; echo 1694 > "$R9"/sys/class/hwmon/hwmon0/fan1_input

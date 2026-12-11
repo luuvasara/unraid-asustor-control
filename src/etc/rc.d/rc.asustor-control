@@ -1,6 +1,7 @@
 #!/bin/bash
 # Start/stop asustor-control daemons (LCD + hwmon + front-panel LEDs/buttons) + driver check
-# ASUSTOR_SYSROOT prefixes every absolute path (test hook, as in the daemons; never set on a server).
+# ASUSTOR_SYSROOT prefixes every absolute path except /proc/<pid> of a daemon, which is a real process
+# (test hook, as in the daemons; never set on a server).
 
 R="${ASUSTOR_SYSROOT:-}"
 LOGFILE="$R/var/local/emhttp/plugins/asustor-control/action.log"

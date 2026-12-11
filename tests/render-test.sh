@@ -72,7 +72,7 @@ if grep -E "PHP (Warning|Fatal|Parse|Notice|Deprecated)" "$web.log" | head -5; t
 render_cleanup
 # the controller's capability word cannot be read (no ahci_host_caps): the Hardware tab says so instead of "offered" and
 # "supported"; with the word readable the sentence is the one it always was
-grep -q 'AHCI capabilities c734ff2f: no enclosure management (the bay LEDs are on the board&#039;s GPIO instead), no port multipliers\.' "$W/dom-hw-black.html" && ok "Hardware: AHCI capabilities read from the controller" || bad "Hardware: AHCI capabilities line"
+grep -qE 'AHCI capabilities c734ff2f: no enclosure management \(the bay LEDs are on the board.{1,6}s GPIO instead\), no port multipliers\.' "$W/dom-hw-black.html" && ok "Hardware: AHCI capabilities read from the controller" || bad "Hardware: AHCI capabilities line"
 K3=$HERE/tests/.work/server-nocaps; bash "$HERE/tests/mkserver.sh" "$K3" || bad "fixture 3"
 find "$K3/sys/" -name ahci_host_caps -delete; [ -z "$(find "$K3/sys/" -name ahci_host_caps)" ] || bad "fixture 3 still has ahci_host_caps"
 export DRIVEMAP_ROOT=$K3 AC_SYS=$K3/sys

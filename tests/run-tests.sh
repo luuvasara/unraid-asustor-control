@@ -153,9 +153,9 @@ ASUSTOR_SYSROOT=$SR ASUSTOR_KVER=test bash "$HWMON" 2>"$W/hw24.err" & hp=$!
 for i in $(seq 100); do [ -s "$B24" ] && break; sleep 0.1; done
 mv "$SR/sys/class/hwmon/hwmon0" "$SR/sys/class/hwmon/hwmon1"
 for i in $(seq 150); do [ "$(grep -c . "$B24")" -ge 2 ] && break; sleep 0.1; done
-kill $hp; wait $hp || true
-[ "$(sed -n 1p "$B24" | cut -d, -f2,3)" = 133,1694 ] && [ "$(sed -n 2p "$B24" | cut -d, -f2,3)" = 133,1694 ] && grep -q 'fan sensor chip is now .*/hwmon1 (was .*/hwmon0)' "$SR/var/local/emhttp/plugins/asustor-control/action.log" \
-  && ok "hwmon: fan chip under a new hwmon number is found again (next sample has PWM and RPM)" || bad "hwmon: after the chip moved the sample reads PWM,RPM '$(sed -n 2p "$B24" | cut -d, -f2,3)' (first sample '$(sed -n 1p "$B24" | cut -d, -f2,3)')"
+rows24=$(cat "$B24"); kill $hp; wait $hp || true      # read before the TERM: on its way out the daemon moves the rows to the day file
+[ "$(sed -n 1p <<<"$rows24" | cut -d, -f2,3)" = 133,1694 ] && [ "$(sed -n 2p <<<"$rows24" | cut -d, -f2,3)" = 133,1694 ] && grep -q 'fan sensor chip is now .*/hwmon1 (was .*/hwmon0)' "$SR/var/local/emhttp/plugins/asustor-control/action.log" \
+  && ok "hwmon: fan chip under a new hwmon number is found again (next sample has PWM and RPM)" || bad "hwmon: after the chip moved the sample reads PWM,RPM '$(sed -n 2p <<<"$rows24" | cut -d, -f2,3)' (first sample '$(sed -n 1p <<<"$rows24" | cut -d, -f2,3)')"
 # the chart row: a stopped fan is 0, a missing reading is an empty field, the sixth field marks the form (docs/hwlog-format.md)
 for c in 0:0 none:; do
   SR=$W/sr25${c%%:*}; mksr "$SR"; echo 133 >"$SR/sys/class/hwmon/hwmon0/pwm1"; [ "${c%%:*}" = none ] || echo "${c%%:*}" >"$SR/sys/class/hwmon/hwmon0/fan1_input"
