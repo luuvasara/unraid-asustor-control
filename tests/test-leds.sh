@@ -337,6 +337,12 @@ check "lcd: runs in the fake root (pid file and lcd.json there, array state from
 kill $LCDP; wait $LCDP; rc=$?
 check "lcd: both lines go to the serial port as 16-character frames" "frame $T/lcd.bytes 0 'Array Status:' && frame $T/lcd.bytes 1 'Started'"
 check "lcd: TERM says goodbye on the panel, removes the pid file, exit 0" "[ $rc -eq 0 ] && frame $T/lcd.bytes 1 'Shutting down...' && [ ! -e $R9/var/run/asustor-lcd.pid ]"
+# a text longer than the panel's 16 characters: the page's preview (lcd.json) holds what the panel shows, not more
+sed -i 's/^mdState=.*/mdState="ERROR:TOO_MANY_MISSING_DISKS"/' "$R9"/var/local/emhttp/var.ini; rm -f "$R9"/var/local/emhttp/plugins/asustor-control/lcd.json
+ASUSTOR_SYSROOT=$R9 "$R9"/usr/local/bin/asustor-lcd 2>>"$T/lcd.err" & LCDP=$!
+waitfor "[ -s $R9/var/local/emhttp/plugins/asustor-control/lcd.json ]"
+check "lcd: a state text of 28 characters is in lcd.json as the panel shows it (ERROR:TOO_MANY_M)" "frame $T/lcd.bytes 1 'ERROR:TOO_MANY_M' && grep -q '\"line2\": \"ERROR:TOO_MANY_M\"' $R9/var/local/emhttp/plugins/asustor-control/lcd.json"
+kill $LCDP; wait $LCDP; sed -i 's/^mdState=.*/mdState="STARTED"/' "$R9"/var/local/emhttp/var.ini
 kill $SERIAL_PID; wait $SERIAL_PID 2>/dev/null; rm -f "$R9"/dev/ttyS1
 out=$(rcx status)
 check "rc: status in the fake root: nothing runs" "[ \"\$(grep -c ': stopped' <<<\"\$out\")\" = 4 ]"

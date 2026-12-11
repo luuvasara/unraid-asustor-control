@@ -257,8 +257,8 @@ while $RUNNING; do
 {
   "timestamp": "$(date +%Y-%m-%dT%H:%M:%S%z)",
   "current_screen": "$name",
-  "line1": "$L1",
-  "line2": "$L2",
+  "line1": "${L1:0:16}",
+  "line2": "${L2:0:16}",
   "port": "$PORT",
   "screens": "$(IFS=,; echo "${screen_list[*]}")"
 }
