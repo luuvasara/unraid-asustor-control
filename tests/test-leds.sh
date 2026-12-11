@@ -399,7 +399,8 @@ check "rc restart_leds: a thread id of another process in a pid file -> that pro
 check "rc restart_leds: our own LED daemon IS stopped and started again (control)" "grep -q \"Stopping asustor-leds (PID $OLDLEDS)\" <<<\"\$out\" && ! up $OLDLEDS && [ -n \"\$(real leds)\" ] && [ \"\$(real leds)\" != $OLDLEDS ]"
 # processes that only carry the daemon's name in their arguments: a tail on its log, another script given its path
 tail -f "$R9"/var/log/asustor-lcd.log >/dev/null 2>&1 & P1=$!; DEC+=($P1)
-printf '#!/bin/bash\nsleep 300\n' > "$T/other.sh"; /bin/bash "$T/other.sh" "$R9"/usr/local/bin/asustor-buttons & P2=$!; DEC+=($P2)
+# (it waits in a read, not in a child process: a child would stay behind for five minutes when the script is ended)
+mkfifo "$T/other.f"; printf '#!/bin/bash\nread -r -t 300 _ <> "%s"\n' "$T/other.f" > "$T/other.sh"; /bin/bash "$T/other.sh" "$R9"/usr/local/bin/asustor-buttons & P2=$!; DEC+=($P2)
 LCDREAL=$(real lcd); echo $P1 > "$(PF lcd)"; echo $P2 > "$(PF buttons)"
 out=$(rcx stop; echo "exit $?")
 check "rc stop: processes that only name a daemon in their arguments are not signalled" "up $P1 && up $P2 && up $D1 && up $TP"
