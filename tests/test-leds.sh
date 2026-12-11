@@ -162,7 +162,8 @@ check "leds: stderr of all runs above holds nothing but start lines" "[ -s $T/le
 RF=$T/ledsf; mkroot "$RF"; mkdir -p "$RF"/var/run/asustor-leds.tick/x
 t0=$(date +%s%N); ASUSTOR_SYSROOT=$RF ASUSTOR_ONESHOT=30 timeout 30 bash "$BIN"/asustor-leds 2>"$T/ledsf.err"; rc=$?; t1=$(date +%s%N)
 check "leds: timer FIFO cannot be set up -> not started (exit 1, says so), instead of 30 passes without a pause" "[ $rc -eq 1 ] && grep -q 'cannot set up .*asustor-leds.tick' $T/ledsf.err && [ ! -e $RF/var/local/emhttp/plugins/asustor-control/leds.json ]"
-check "leds: that early exit leaves no pid file behind" "[ ! -e $RF/var/run/asustor-leds.pid ]"
+ASUSTOR_SYSROOT=$RF timeout 20 bash "$BIN"/asustor-leds 2>>"$T/ledsf.err"; rc=$?      # as a daemon (not the test mode above): it writes a pid file first
+check "leds: started as a daemon with that FIFO: exit 1, and that early exit leaves no pid file behind" "[ $rc -eq 1 ] && [ ! -e $RF/var/run/asustor-leds.pid ]"
 echo "info leds with an unusable timer FIFO: exit $rc after $(( (t1 - t0) / 1000000 )) ms"
 # hot swap within a minute: sdd leaves bay 3 and comes back in bay 4 under the same name
 RM=$T/ledsm; mkroot "$RM"; ASM=$RM/sys/devices/pci0000:00/0000:00:1c.0/0000:01:00.0; JM=$RM/var/local/emhttp/plugins/asustor-control/leds.json
