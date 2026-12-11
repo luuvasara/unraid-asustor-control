@@ -246,6 +246,8 @@ if [ -z "${ASUSTOR_ONESHOT:-}" ]; then
 fi
 [ -p "$FIFO" ] || { rm -f "$FIFO"; mkfifo -m 600 "$FIFO"; }
 exec 8<>"$FIFO"                # read -t on this never gets data: a fork-free sleep
+# Without the FIFO every read returns at once: the loop would run without a pause, a full CPU core.
+[ -p "/proc/$$/fd/8" ] || { echo "asustor-leds: cannot set up $FIFO (the loop's timer); not started" >&2; exit 1; }
 
 on_term() {
     restore_leds

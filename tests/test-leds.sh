@@ -155,6 +155,11 @@ check "leds: TERM restores a plain panel (status steady on, reds off)" "[ \"\$(c
 # what the daemon says on stderr ends up in /var/log/asustor-leds.log, which nothing rotates: with empty bays (4 and 6 here)
 # it must stay at its start line, not grow by an error line per empty bay every 5 s
 check "leds: stderr of all runs above holds nothing but start lines" "[ -s $T/leds.err ] && ! grep -vE '^asustor-leds (started: |: no Asustor LED devices)' $T/leds.err | grep -m3 ."
+# the loop's timer is a FIFO; when it cannot be set up the daemon must not start (it would spin without a pause)
+RF=$T/ledsf; mkroot "$RF"; mkdir -p "$RF"/var/run/asustor-leds.tick/x
+t0=$(date +%s%N); ASUSTOR_SYSROOT=$RF ASUSTOR_ONESHOT=30 timeout 30 bash "$BIN"/asustor-leds 2>"$T/ledsf.err"; rc=$?; t1=$(date +%s%N)
+check "leds: timer FIFO cannot be set up -> not started (exit 1, says so), instead of 30 passes without a pause" "[ $rc -eq 1 ] && grep -q 'cannot set up .*asustor-leds.tick' $T/ledsf.err && [ ! -e $RF/var/local/emhttp/plugins/asustor-control/leds.json ]"
+echo "info leds with an unusable timer FIFO: exit $rc after $(( (t1 - t0) / 1000000 )) ms"
 
 # ---------------------------------------------------------------- asustor-buttons
 R6=$T/btn; mkroot "$R6"
