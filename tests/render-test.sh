@@ -35,6 +35,7 @@ for theme in black white gray azure; do
     [ -s "$OUT/$NAME-${t#*:}-$theme.png" ] || bad "$theme: no screenshot of ${t#*:}"
   done
   dom "http://127.0.0.1:$port/?tab=1" "$W/dom-$theme.html"; D=$W/dom-$theme.html
+  [ "$theme" != black ] || dom "http://127.0.0.1:$port/?tab=5" "$W/dom-hw-black.html"
   [ "$(grep -o 'class="enc-bay ' "$D" | wc -l)" = 6 ] && grep -q 'data-enc-unit="none"' "$D" && grep -q 'rear (seen from behind)' "$D" && ok "$theme: Overview: the drawing, six bays, front and rear" || bad "$theme: drawing"
   grep -q '43 °C in Bay 5' "$D" && grep -q '6 in 6 bays, 1 in standby' "$D" && grep -q 'not confirmed: bay N is taken' "$D" && ok "$theme: Overview: drives, hottest, bay order not confirmed" || bad "$theme: unit facts"
   grep -q 'Bay map' "$D" && grep -q 'name="MAIN_BADGES"' "$D" && ok "$theme: Overview: bay map and settings" || bad "$theme: bay map/settings"
@@ -65,6 +66,19 @@ shot "http://127.0.0.1:$port/?tab=1" "$OUT/$NAME-overview-other-black.png"
 ! grep -q 'class="enc-bay ' "$D" && grep -q 'This server is not an Asustor AS6706T' "$D" && grep -q 'Checked on an AS6706T only' "$D" && grep -q 'not an AS6706T, or its SATA controller is not seen' "$D" && ok "another board: no drawing, said so; Hardware says so too" || bad "another board"
 [ "$(curl -s -d action=bays "http://127.0.0.1:$port/plugins/$NAME/kit/enclosures.php")" = '{"ok":true,"bays":{}}' ] && ok "another board: no Main page labels" || bad "another board: labels"
 if grep -E "PHP (Warning|Fatal|Parse|Notice|Deprecated)" "$web.log" | head -5; then bad "another board: PHP errors"; fi
+render_cleanup
+# the controller's capability word cannot be read (no ahci_host_caps): the Hardware tab says so instead of "offered" and
+# "supported"; with the word readable the sentence is the one it always was
+grep -q 'AHCI capabilities c734ff2f: no enclosure management (the bay LEDs are on the board&#039;s GPIO instead), no port multipliers\.' "$W/dom-hw-black.html" && ok "Hardware: AHCI capabilities read from the controller" || bad "Hardware: AHCI capabilities line"
+K3=$HERE/tests/.work/server-nocaps; bash "$HERE/tests/mkserver.sh" "$K3" || bad "fixture 3"
+find "$K3/sys/" -name ahci_host_caps -delete; [ -z "$(find "$K3/sys/" -name ahci_host_caps)" ] || bad "fixture 3 still has ahci_host_caps"
+export DRIVEMAP_ROOT=$K3 AC_SYS=$K3/sys
+web=$W/web-nocaps; stage_web "$web" || exit 1; stub "$web"
+port=$(free_port); start_harness "$web" "$port" black "$TABS"
+dom "http://127.0.0.1:$port/?tab=5" "$W/dom-nocaps.html"; D=$W/dom-nocaps.html
+rm -f "$OUT/$NAME-hardware-nocaps-black.png"; shot "http://127.0.0.1:$port/?tab=5" "$OUT/$NAME-hardware-nocaps-black.png"
+grep -q 'ASMedia ASM1166' "$D" && grep -q 'AHCI capabilities: not readable on this server' "$D" && ! grep -q 'enclosure management offered' "$D" && ! grep -q 'port multipliers supported' "$D" && ok "Hardware: unreadable AHCI capabilities are shown as not known" || bad "Hardware without ahci_host_caps: $(grep -o 'AHCI capabilities[^<]*' "$D" | head -c 200)"
+if grep -E "PHP (Warning|Fatal|Parse|Notice|Deprecated)" "$web.log" | head -5; then bad "no capability word: PHP errors"; fi
 render_cleanup
 # a failing endpoint (every request answers HTTP 500), with Unraid's jQuery in Chrome: each live part of the page says what
 # failed instead of keeping "Loading..." (before 2026.12.11b no request had a failure handler)

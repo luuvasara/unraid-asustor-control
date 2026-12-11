@@ -45,7 +45,11 @@ $ac_mods = ['asustor' => 'platform driver', 'asustor_it87' => 'fan and temperatu
 <td><?=acs_h($ac_c ? implode(' / ', array_map(function ($x) { return $x === null ? '-' : (string)$x; }, $ac_c['aer'])) : '-')?></td></tr>
 <?php endforeach; ?>
 </tbody></table></div>
+<?php $ac_c0 = $ac_u['hw']['controllers'][0] ?? []; if (($ac_c0['ems'] ?? null) === null || ($ac_c0['pmp'] ?? null) === null): /* the capability word could not be read: neither yes nor no */ ?>
+<p class="ac-p">AHCI capabilities: not readable on this server, so it is not known whether the controller offers enclosure management or supports port multipliers.</p>
+<?php else: ?>
 <p class="ac-p">AHCI capabilities <?=acs_h($ac_u['hw']['controllers'][0]['caps'] ?? '-')?>: <?=acs_h(($ac_u['hw']['controllers'][0]['ems'] ?? null) === false ? 'no enclosure management (the bay LEDs are on the board\'s GPIO instead)' : 'enclosure management offered')?>, <?=acs_h(($ac_u['hw']['controllers'][0]['pmp'] ?? null) === false ? 'no port multipliers' : 'port multipliers supported')?>.</p>
+<?php endif; ?>
 <div class="ac-scroll"><table class="unraid ac-t">
 <caption class="ac-cap">Drives in the bays</caption>
 <thead><tr><th scope="col">Bay</th><th scope="col">Port</th><th scope="col">SATA link</th><th scope="col">Device</th><th scope="col">Model</th><th scope="col">Size</th><th scope="col">Firmware</th><th scope="col">Power-on hours</th><th scope="col">Reallocated</th><th scope="col">Pending</th><th scope="col">CRC errors</th></tr></thead><tbody>
