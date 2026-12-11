@@ -148,6 +148,10 @@ PY
 else bad "harness mkfixture.py"; fi
 bash -n "$HERE"/tests/mkserver.sh && bash -n "$HERE"/tests/render-test.sh && ok "bash -n mkserver.sh render-test.sh" || bad "bash -n mkserver/render-test"
 if command -v node >/dev/null; then for f in "$HERE"/src/usr/local/emhttp/plugins/$NAME/js/*.js; do node --check "$f" && ok "node --check $(basename "$f")" || bad "node --check $f"; done; fi
+# a failed request is shown next to the control that sent it, and no success step runs for it
+if command -v node >/dev/null; then if out=$(node "$HERE/tests/js-failure-test.js" 2>&1); then ok "js failure handling: $(grep -c '^ok' <<<"$out") checks"; else bad "js failure handling:"; grep -v '^ok' <<<"$out"; fi; fi
+# the report says when its collector failed or timed out
+if out=$(bash "$HERE/tests/report-status-test.sh" 2>&1); then ok "report: collector exit status, $(grep -c '^ok' <<<"$out") checks"; else bad "report collector exit status:"; grep -v '^ok' <<<"$out"; fi
 bash -n "$HERE"/src/usr/local/emhttp/plugins/$NAME/scripts/ac-report && ok "bash -n ac-report" || bad "bash -n ac-report"
 # the collector is read-only: no drive command, no write
 if grep -v '^#' "$HERE"/src/usr/local/emhttp/plugins/$NAME/scripts/ac-report | grep -nE '\b(smartctl|hdparm|sg_[a-z]+|dd|setpci|tee|mknod)\b|>>? *"?[$/]' | grep -v '/dev/null'; then bad "ac-report: a command that could touch a device or write"; else ok "ac-report: no device command, no write"; fi

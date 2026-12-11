@@ -29,7 +29,13 @@ function acs_report_view(): string {
 try {
   if (($_POST['action'] ?? '') !== 'collect') { http_response_code(400); echo json_encode(['ok' => false, 'error' => 'unknown action']); exit; }
   $script = dirname(__DIR__) . '/scripts/ac-report';
-  $raw = (string)shell_exec('timeout 90 /bin/bash ' . escapeshellarg($script) . ' 2>&1') . acs_report_view();
+  // the collector's exit status: a run stopped by the timeout (124) or one that failed gives a partial report, and the
+  // report must say so; with shell_exec() both looked like a complete one
+  $out = []; $rc = 0;
+  exec('timeout 90 /bin/bash ' . escapeshellarg($script) . ' 2>&1', $out, $rc);
+  $raw = implode("\n", $out) . "\n";
+  if ($rc !== 0) $raw .= "\n### collector incomplete: " . ($rc === 124 ? 'stopped after 90 s (timeout)' : "exit status $rc") . "; sections above may be missing\n";
+  $raw .= acs_report_view();
   $r = acs_root();
   $known = acs_anon_known(['disks_ini' => "$r/var/local/emhttp/disks.ini", 'devs_ini' => "$r/var/local/emhttp/devs.ini", 'block' => "$r/sys/block", 'udevdata' => "$r/run/udev/data",
                            'usbdev' => "$r/sys/bus/usb/devices", 'dmi' => "$r/sys/class/dmi/id", 'hostname' => "$r/etc/hostname", 'passwd' => "$r/etc/passwd",
