@@ -109,7 +109,9 @@ L=$R4/sys/class/leds; SD=$R4/var/local/emhttp/plugins/asustor-control
 echo "idle_poll_ms=200" > "$R4"/boot/config/plugins/asustor-control/leds.cfg   # keep the 20-pass run short
 echo "2 20" > "$SD/locate.req"
 ( ASUSTOR_SYSROOT=$R4 ASUSTOR_ONESHOT=20 bash "$BIN"/asustor-leds 2>"$T/leds.err" ) & LP=$!
-sleep 1.2
+# the first pass only records the counters, so the I/O must come after it: wait until the daemon has written its first
+# state (that is just before the first pass), then one poll interval; a fixed wait made a slow start look like a lost blink
+waitfor "[ -s $SD/leds.json ]"; sleep 0.4
 STATF=$(readlink -f "$R4/sys/block/sdd")/stat; echo "130 0 900 12 50 0 400 5 0 22 17" > "$STATF"   # I/O on bay 3
 wait $LP; rc=$?
 J=$SD/leds.json
