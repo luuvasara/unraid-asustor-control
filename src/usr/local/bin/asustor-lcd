@@ -191,16 +191,10 @@ screen_fan() {
 exec 9>"$PIDFILE.lock"
 flock -n 9 || { echo "Another asustor-lcd instance is running." >&2; exit 1; }
 
-# Kill stale instance if PID file exists
-if [ -f "$PIDFILE" ]; then
-    old_pid=$(cat "$PIDFILE" 2>/dev/null)
-    if [ -n "$old_pid" ] && kill -0 "$old_pid" 2>/dev/null; then
-        kill "$old_pid" 2>/dev/null
-        sleep 1
-    fi
-fi
-
+# With the lock held no other instance runs: a number left in the pid file belongs to no daemon of
+# ours (the kernel may have given it to another process since), so it is overwritten, never signalled.
 echo $$ > "$PIDFILE"
+trap '[ "$(cat "$PIDFILE" 2>/dev/null)" = "$$" ] && rm -f "$PIDFILE"' EXIT   # no exit path leaves the pid file behind
 
 enabled=$(cfg enabled true)
 PORT=$R$(cfg port /dev/ttyS1)

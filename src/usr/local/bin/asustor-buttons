@@ -88,6 +88,7 @@ if [ -z "${ASUSTOR_ONESHOT:-}" ]; then
     exec 9>"$PIDFILE.lock"
     flock -w 15 9 || { echo "Another asustor-buttons instance is running." >&2; exit 1; }
     echo $$ > "$PIDFILE"
+    trap '[ "$(cat "$PIDFILE" 2>/dev/null)" = "$$" ] && rm -f "$PIDFILE"' EXIT   # no exit path leaves the pid file behind
 fi
 OD_PID=""; HE_PID=""
 on_term() {

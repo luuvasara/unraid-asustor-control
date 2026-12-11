@@ -13,6 +13,14 @@ function acs_cfgdir(): string { return acs_root() . '/boot/config/plugins/' . AC
 function acs_state(): string { return acs_root() . '/var/local/emhttp/plugins/' . ACS; }
 function acs_h($s): string { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); }
 
+/* Is the daemon behind this pid file running? The number alone proves nothing: a pid file can outlive its daemon and the
+ * kernel hands numbers out again. The process must be the daemon itself, "/bin/bash <script>" (rc.asustor-control's check). */
+function acs_daemon_running(string $pidfile, string $bin): bool {
+  $pid = trim((string)@file_get_contents($pidfile));
+  if (!preg_match('/^[1-9][0-9]*$/', $pid)) return false;
+  return @file_get_contents("/proc/$pid/cmdline") === "/bin/bash\0$bin\0";
+}
+
 /* the plugin's cfg, whitelisted */
 function acs_cfg(): array {
   $c = @parse_ini_file(acs_cfgdir() . '/' . ACS . '.cfg') ?: [];

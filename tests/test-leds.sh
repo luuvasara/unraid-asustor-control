@@ -273,4 +273,70 @@ kill $SERIAL_PID; wait $SERIAL_PID 2>/dev/null; rm -f "$R9"/dev/ttyS1
 out=$(rcx status)
 check "rc: status in the fake root: nothing runs" "[ \"\$(grep -c ': stopped' <<<\"\$out\")\" = 4 ]"
 
+# ---------------------------------------------------------------- pid files: a number is our daemon only while that process is the daemon
+# A pid file can outlive its daemon and the kernel hands the number to another process or thread. Decoys stand in for those.
+DEC=(); trap 'kill "${DEC[@]}" 2>/dev/null; ASUSTOR_SYSROOT=$R9 bash "$RC" stop >/dev/null 2>&1; rm -rf "$T"' EXIT
+PF() { echo "$R9/var/run/asustor-$1.pid"; }
+up() { kill -0 "$1" 2>/dev/null; }
+real() { pgrep -o -f "^/bin/bash $R9/usr/local/bin/asustor-$1\$"; }   # the daemon's own PID (-o: not a helper it forked)
+sleep 300 & D1=$!; DEC+=($D1)
+for d in lcd hwmon leds buttons; do echo $D1 > "$(PF $d)"; done
+out=$(rcx status)
+check "rc status: another process's number in all four pid files -> all stopped" "[ \"\$(grep -c ': stopped' <<<\"\$out\")\" = 4 ]"
+out=$(rcx restart_leds); waitfor "[ -n \"\$(real leds)\" ]"
+check "rc restart_leds: the other process is not signalled" "up $D1 && ! grep -q 'Stopping' <<<\"\$out\""
+check "rc restart_leds: the LED daemon is started, its own number in the pid file" "[ -n \"\$(real leds)\" ] && [ \"\$(cat \$(PF leds))\" = \"\$(real leds)\" ]"
+waitfor "[ -z \"\$(real buttons)\" ]"
+check "buttons: no key device -> exits and leaves no pid file" "[ ! -e \$(PF buttons) ]"
+serial "$R9" "$T/lcd2.bytes"
+out=$(rcx start; echo "exit $?")
+check "rc start: another process's number in the lcd and hwmon pid files -> both daemons are started" \
+  "! grep -qE 'asustor-(lcd|hwmon) already running' <<<\"\$out\" && [ -n \"\$(real lcd)\" ] && [ -n \"\$(real hwmon)\" ] && up $D1"
+out=$(rcx status)
+check "rc status: running daemons are reported with their own numbers" \
+  "grep -qx \"lcd: running (PID \$(real lcd))\" <<<\"\$out\" && grep -qx \"hwmon: running (PID \$(real hwmon))\" <<<\"\$out\" && grep -qx \"leds: running (PID \$(real leds))\" <<<\"\$out\" && grep -qx 'buttons: stopped' <<<\"\$out\""
+if command -v php >/dev/null; then
+    PC=$T/plug; cp -r "$HERE"/src/usr/local/emhttp/plugins/asustor-control "$PC"; mkdir -p "$PC/kit"; cp "$HERE"/kit/runtime/drivemap/*.php "$PC/kit/"
+    running() { php -r 'require $argv[1]; exit(acs_daemon_running($argv[2], $argv[3]) ? 0 : 1);' "$PC/include/acs.php" "$1" "$2"; }
+    echo $D1 > "$T/other.pid"; : > "$T/empty.pid"; echo 0 > "$T/zero.pid"
+    check "page: the LED daemon's pid file -> running" "running \$(PF leds) $R9/usr/local/bin/asustor-leds"
+    check "page: another process's number, an empty pid file, 0, no file -> not running" \
+      "! running $T/other.pid $R9/usr/local/bin/asustor-leds && ! running $T/empty.pid $R9/usr/local/bin/asustor-leds && ! running $T/zero.pid $R9/usr/local/bin/asustor-leds && ! running $T/none.pid $R9/usr/local/bin/asustor-leds"
+    grep -q 'posix_kill' "$HERE"/src/usr/local/emhttp/plugins/asustor-control/include/ajax.php && bad "page: ajax.php still asks only whether the number is alive" || ok "page: every running answer of ajax.php goes through the daemon check"
+fi
+# a thread id is a number from the same space: the buttons pid file names a thread of another process
+python3 -I -c 'import threading, time, sys
+def f():
+    open(sys.argv[1], "w").write(str(threading.get_native_id())); time.sleep(300)
+threading.Thread(target=f, daemon=True).start(); time.sleep(300)' "$T/tid" & TP=$!; DEC+=($TP)
+waitfor "[ -s $T/tid ]"; cat "$T/tid" > "$(PF buttons)"; OLDLEDS=$(real leds)
+out=$(rcx restart_leds); waitfor "[ -n \"\$(real leds)\" ]"
+check "rc restart_leds: a thread id of another process in a pid file -> that process is not signalled" "up $TP && [ \"\$(cat $T/tid)\" != $TP ]"
+check "rc restart_leds: our own LED daemon IS stopped and started again (control)" "grep -q \"Stopping asustor-leds (PID $OLDLEDS)\" <<<\"\$out\" && ! up $OLDLEDS && [ -n \"\$(real leds)\" ] && [ \"\$(real leds)\" != $OLDLEDS ]"
+# processes that only carry the daemon's name in their arguments: a tail on its log, another script given its path
+tail -f "$R9"/var/log/asustor-lcd.log >/dev/null 2>&1 & P1=$!; DEC+=($P1)
+printf '#!/bin/bash\nsleep 300\n' > "$T/other.sh"; /bin/bash "$T/other.sh" "$R9"/usr/local/bin/asustor-buttons & P2=$!; DEC+=($P2)
+LCDREAL=$(real lcd); echo $P1 > "$(PF lcd)"; echo $P2 > "$(PF buttons)"
+out=$(rcx stop; echo "exit $?")
+check "rc stop: processes that only name a daemon in their arguments are not signalled" "up $P1 && up $P2 && up $D1 && up $TP"
+check "rc stop: every daemon of ours is stopped, the LCD daemon found without its pid file, pid files gone" \
+  "grep -q \"Stopping stray asustor-lcd (PID $LCDREAL)\" <<<\"\$out\" && [ -z \"\$(real lcd)\$(real hwmon)\$(real leds)\$(real buttons)\" ] && [ -z \"\$(ls $R9/var/run/ | grep '\\.pid\$')\" ]"
+for v in '' abc 0 '12 34'; do
+    printf '%s\n' "$v" > "$(PF lcd)"
+    out=$(rcx status; rcx stop_lcd; echo "exit $?")
+    check "rc: pid file holding '$v' -> stopped, nothing signalled" "grep -qx 'lcd: stopped' <<<\"\$out\" && ! grep -q 'Stopping' <<<\"\$out\" && grep -qx 'exit 0' <<<\"\$out\""
+done
+# a start that ends at once: no pid file stays; switched off is not a failed start, a missing port still is
+sed -i 's/^enabled = true/enabled = false/' "$R9"/boot/config/plugins/asustor-control/lcd.ini; : > "$ALOG"
+out=$(rcx start_lcd; echo "exit $?")
+check "lcd switched off in its settings: rc says not started, no error, no pid file" \
+  "grep -q 'asustor-lcd not started: LCD disabled in config.' <<<\"\$out\" && ! grep -q ERROR <<<\"\$out\" && ! grep -q 'failed to start' $ALOG && grep -qx 'exit 0' <<<\"\$out\" && [ ! -e \$(PF lcd) ]"
+sed -i 's/^enabled = false/enabled = true/' "$R9"/boot/config/plugins/asustor-control/lcd.ini
+kill $SERIAL_PID; wait $SERIAL_PID 2>/dev/null; rm -f "$R9"/dev/ttyS1
+out=$(rcx start_lcd; echo "exit $?")
+check "lcd port missing: still reported as a failed start, and no pid file stays" "grep -q 'ERROR: asustor-lcd exited right after start' <<<\"\$out\" && grep -q 'failed to start: Serial port' $ALOG && [ ! -e \$(PF lcd) ]"
+echo $D1 > "$(PF lcd)"; ASUSTOR_SYSROOT=$R9 "$R9"/usr/local/bin/asustor-lcd 2>/dev/null
+check "lcd started by hand with another process's number in its pid file: that process is not signalled" "up $D1"
+kill "${DEC[@]}" 2>/dev/null; wait "${DEC[@]}" 2>/dev/null
+
 [ $fail -eq 0 ] && echo "test-leds: all passed" || { echo "test-leds: FAILED"; exit 1; }

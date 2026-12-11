@@ -164,8 +164,9 @@ function read_state_json($name) {
     return is_array($j) ? $j : null;
 }
 
-function pid_alive($pidfile) {
-    return file_exists($pidfile) && posix_kill((int)trim(@file_get_contents($pidfile)), 0);
+function pid_alive($pidfile, $bin) {
+    require_once __DIR__ . '/acs.php';
+    return acs_daemon_running($pidfile, $bin);
 }
 
 define('LEDCFG', '/boot/config/plugins/asustor-control/leds.cfg');
@@ -215,8 +216,8 @@ switch ($action) {
             'unraid_warn' => $warn,
             'unraid_crit' => $crit,
             'unraid_warnssd' => $warnssd,
-            'lcd_running' => file_exists('/var/run/asustor-lcd.pid') && posix_kill((int)trim(@file_get_contents('/var/run/asustor-lcd.pid')), 0),
-            'hwmon_running' => file_exists('/var/run/asustor-hwmon.pid') && posix_kill((int)trim(@file_get_contents('/var/run/asustor-hwmon.pid')), 0),
+            'lcd_running' => pid_alive('/var/run/asustor-lcd.pid', '/usr/local/bin/asustor-lcd'),
+            'hwmon_running' => pid_alive('/var/run/asustor-hwmon.pid', '/usr/local/bin/asustor-hwmon'),
             'hwlog' => read_hwlog_status(),
             'drivers' => read_state_json('drivers.json'),
         ];
@@ -296,8 +297,8 @@ switch ($action) {
         echo json_encode([
             'leds' => read_state_json('leds.json'),
             'buttons' => read_state_json('buttons.json'),
-            'leds_running' => pid_alive('/var/run/asustor-leds.pid'),
-            'buttons_running' => pid_alive('/var/run/asustor-buttons.pid'),
+            'leds_running' => pid_alive('/var/run/asustor-leds.pid', '/usr/local/bin/asustor-leds'),
+            'buttons_running' => pid_alive('/var/run/asustor-buttons.pid', '/usr/local/bin/asustor-buttons'),
             'led_class' => is_dir('/sys/class/leds/green:status') || is_dir('/sys/class/leds/sata1:green:disk'),
             'kmods' => ['available' => $krc === 0, 'provided' => $krc === 6, 'lines' => $kmods],
             'cfg' => read_led_cfg(),

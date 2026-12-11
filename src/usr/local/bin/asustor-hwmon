@@ -458,6 +458,7 @@ exec 9>"$PIDFILE.lock"
 # up to INTERVAL seconds after the predecessor itself has exited.
 flock -w 15 9 || { echo "Another asustor-hwmon instance is running (lock held >15 s)." >&2; exit 1; }
 echo $$ > "$PIDFILE"
+trap '[ "$(cat "$PIDFILE" 2>/dev/null)" = "$$" ] && rm -f "$PIDFILE"' EXIT   # no exit path leaves the pid file behind
 
 # No fan chip usually means asustor_it87 has no build for this kernel. Stay up in a degraded
 # mode (status + Action Log say why) and pick the chip up if it appears, instead of exiting.
