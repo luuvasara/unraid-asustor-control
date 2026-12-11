@@ -454,6 +454,11 @@ sample_row() {                 # sets ROW (one detailed row) plus the globals th
 KVER=${ASUSTOR_KVER:-$(uname -r)}
 find_fan_chip() { HW=$(find_hwmon_named 'it8*|nct*') || HW=$(find_hwmon_named 'it8*') || HW=$(find_hwmon_named 'nct*'); }
 CT=$(find_hwmon_named 'coretemp') || CT=""
+refind_fan_chip() {            # the chip's driver was reloaded: its hwmon number can be another one now
+    local old=$HW
+    find_fan_chip || { HW=$old; return 1; }
+    [ "$HW" = "$old" ] || action_log "Hardware monitor: fan sensor chip is now $HW (was $old)"
+}
 
 if [ "${ASUSTOR_ONESHOT:-0}" = "1" ]; then
     find_fan_chip || { echo "No supported fan hwmon chip found." >&2; exit 1; }
@@ -502,6 +507,7 @@ i=0; PREV_PWM=""; PREV_TS=""
 snapshot_procs
 while true; do
     snapshot_procs
+    [ -e "$HW/pwm1" ] || refind_fan_chip
     sample_row
     echo "$ROW" >> "$BUFFER"
     if [ -n "$PREV_PWM" ] && [ -n "$PWM" ] && [ "$PWM" != "$PREV_PWM" ]; then

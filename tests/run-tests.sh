@@ -146,6 +146,16 @@ SR=$W/sr23; mksr "$SR"; L=$SR/mnt/user/appdata/asustor-control/hwlog; mkdir -p "
 rc23=0; short "$SR" 1 || rc23=$?
 [ $rc23 -ne 0 ] && grep -q 'WARNING: append to .*hwlog-'"$TODAY"'.csv ended short and the part written could not be removed' "$SR/var/local/emhttp/plugins/asustor-control/action.log" && grep -q '(code 7)' "$SR/var/local/emhttp/plugins/asustor-control/hwlog-status.json" \
   && ok "hwmon: a short write that cannot be taken back is reported as such (warning, status code 7)" || bad "hwmon: failed roll-back not reported: exit $rc23, $(tail -1 "$SR/var/local/emhttp/plugins/asustor-control/action.log" 2>/dev/null)"
+# the monitor itself in a fake root (10 s between samples): the fan chip comes back under another hwmon number
+SR=$W/sr24; mksr "$SR"; echo 133 >"$SR/sys/class/hwmon/hwmon0/pwm1"; echo 1694 >"$SR/sys/class/hwmon/hwmon0/fan1_input"
+B24=$SR/var/local/emhttp/plugins/asustor-control/hwlog-buffer.csv; : >"$B24"
+ASUSTOR_SYSROOT=$SR ASUSTOR_KVER=test bash "$HWMON" 2>"$W/hw24.err" & hp=$!
+for i in $(seq 100); do [ -s "$B24" ] && break; sleep 0.1; done
+mv "$SR/sys/class/hwmon/hwmon0" "$SR/sys/class/hwmon/hwmon1"
+for i in $(seq 150); do [ "$(grep -c . "$B24")" -ge 2 ] && break; sleep 0.1; done
+kill $hp; wait $hp || true
+[ "$(sed -n 1p "$B24" | cut -d, -f2,3)" = 133,1694 ] && [ "$(sed -n 2p "$B24" | cut -d, -f2,3)" = 133,1694 ] && grep -q 'fan sensor chip is now .*/hwmon1 (was .*/hwmon0)' "$SR/var/local/emhttp/plugins/asustor-control/action.log" \
+  && ok "hwmon: fan chip under a new hwmon number is found again (next sample has PWM and RPM)" || bad "hwmon: after the chip moved the sample reads PWM,RPM '$(sed -n 2p "$B24" | cut -d, -f2,3)' (first sample '$(sed -n 1p "$B24" | cut -d, -f2,3)')"
 prune() { local rc=0; ASUSTOR_SYSROOT=$1 ASUSTOR_TEST_FN=prune_logdir bash "$HWMON" 2>/dev/null || rc=$?; return $rc; }
 SR=$W/sr9; mksr "$SR"; L=$SR/mnt/user/appdata/asustor-control/hwlog; mkdir -p "$L"
 for f in hwlog-2020-01-01.csv pwm-events-2020-01-01.log notours-2020-01-01.csv hwlog-$TODAY.csv; do echo x >"$L/$f"; done
