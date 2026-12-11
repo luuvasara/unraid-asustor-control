@@ -158,9 +158,12 @@ LOCATE_BAY=0; LOCATE_END=0
 check_locate() {               # request file: "<bay 1-6|0=all|stop> <seconds>"
     local bay secs
     [ -f "$REQ" ] || return
-    read -r bay secs < "$REQ"
+    # The request is taken by renaming it: one that the page writes from here on is a new file for the next
+    # pass, where reading and then deleting the same name could delete it unread.
+    mv -f "$REQ" "$REQ.taken" 2>/dev/null || return
+    read -r bay secs < "$REQ.taken"
     [ -n "${ASUSTOR_ONESHOT:-}" ] && [ -n "${ASUSTOR_TEST_AFTER_LOCATE_READ:-}" ] && bash -c "$ASUSTOR_TEST_AFTER_LOCATE_READ"   # tests: a request that arrives now
-    rm -f "$REQ"
+    rm -f "$REQ.taken"
     if [ "$bay" = "stop" ]; then LOCATE_END=0; return; fi
     [[ $bay =~ ^[0-6]$ ]] || return
     [[ $secs =~ ^[0-9]+$ ]] && (( secs >= 1 && secs <= 600 )) || secs=30

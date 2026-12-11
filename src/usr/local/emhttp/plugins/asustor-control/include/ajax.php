@@ -310,7 +310,9 @@ switch ($action) {
         if ($bay === 'stop') { $req = "stop 0"; }
         elseif (preg_match('/^[0-6]$/', $bay)) { $req = "$bay " . max(1, min(600, (int)($_POST['seconds'] ?? 30))); }
         else { echo json_encode(['error' => 'bad bay']); break; }
-        file_put_contents('/var/local/emhttp/plugins/asustor-control/locate.req', "$req\n");
+        // written under another name and renamed: the LED daemon takes the request by renaming it and must never see a half-written file
+        $rf = '/var/local/emhttp/plugins/asustor-control/locate.req';
+        if (file_put_contents("$rf." . getmypid(), "$req\n") === false || !rename("$rf." . getmypid(), $rf)) { echo json_encode(['error' => 'could not write the request']); break; }
         echo json_encode(['status' => 'ok']);
         break;
 
