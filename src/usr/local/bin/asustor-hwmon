@@ -515,7 +515,9 @@ while true; do
     fi
     PREV_PWM=$PWM; PREV_TS=$TS
     if (( i % SUMMARY_EVERY == 0 )); then
-        echo "$TS,${PWM:-0},${CORE_MAX_C:-0},${DRIVE_MAX_C:-0},${RPM:-0}" >> "$HISTORY"
+        # Chart row. PWM and RPM stay empty when there is no reading: 0 is a value (fan stopped). The sixth field
+        # marks rows written this way; rows without it are from versions that wrote 0 for both.
+        echo "$TS,${PWM},${CORE_MAX_C:-0},${DRIVE_MAX_C:-0},${RPM},2" >> "$HISTORY"
         if (( $(wc -l < "$HISTORY") > MAX_LINES )); then
             tail -n "$MAX_LINES" "$HISTORY" > "$HISTORY.tmp" && mv "$HISTORY.tmp" "$HISTORY"
         fi

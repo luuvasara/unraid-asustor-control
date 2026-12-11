@@ -1,7 +1,8 @@
 <?php
 /* history.php - the History tab's data. POST only (Unraid's prologue checks the token; a GET gets 405). READ-ONLY: reads the
  * chart file asustor-hwmon keeps in RAM (/var/local/emhttp/plugins/asustor-control/hwmon-history.csv, one line every 30 s,
- * "ts,pwm,cpu,drive,rpm", the last 12 hours). action=history&range=3600|21600|43200 ->
+ * "ts,pwm,cpu,drive,rpm,2", the last 12 hours; rows without the sixth field are from versions before 2026.12.11b, which
+ * wrote 0 where there was no reading). action=history&range=3600|21600|43200 ->
  * {"ok":true,"now":epoch,"range":s,"t":[...],"cpu":[...],"drv":[...],"pwm":[percent,...],"rpm":[...],"warn":45,"crit":55} */
 if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') { http_response_code(405); header('Allow: POST'); exit; }
 header('Content-Type: application/json');
@@ -28,7 +29,8 @@ function acs_history_answer(int $range, int $now): array {
     $o['cpu'][] = ($v = $n($f[2], 150)) ? $v : null;    // 0: no reading
     $o['drv'][] = ($v = $n($f[3], 150)) ? $v : null;
     $o['pwm'][] = ($v = $n($f[1], 255)) !== null ? (int)round($v * 100 / 255) : null;
-    $o['rpm'][] = ($v = $n($f[4], 20000)) ? $v : null;
+    // rows marked "2": 0 RPM is a stopped fan and an empty field is no reading; older rows had 0 for both (read as no reading)
+    $o['rpm'][] = ($v = $n($f[4], 20000)) !== null && ($v || ($f[5] ?? '') === '2') ? $v : null;
   }
   [$w, $c] = acs_thresholds();
   return ['ok' => true, 'now' => $now, 'range' => $range, 'warn' => $w, 'crit' => $c] + $o;

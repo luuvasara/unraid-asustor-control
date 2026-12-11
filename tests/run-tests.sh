@@ -156,6 +156,15 @@ for i in $(seq 150); do [ "$(grep -c . "$B24")" -ge 2 ] && break; sleep 0.1; don
 kill $hp; wait $hp || true
 [ "$(sed -n 1p "$B24" | cut -d, -f2,3)" = 133,1694 ] && [ "$(sed -n 2p "$B24" | cut -d, -f2,3)" = 133,1694 ] && grep -q 'fan sensor chip is now .*/hwmon1 (was .*/hwmon0)' "$SR/var/local/emhttp/plugins/asustor-control/action.log" \
   && ok "hwmon: fan chip under a new hwmon number is found again (next sample has PWM and RPM)" || bad "hwmon: after the chip moved the sample reads PWM,RPM '$(sed -n 2p "$B24" | cut -d, -f2,3)' (first sample '$(sed -n 1p "$B24" | cut -d, -f2,3)')"
+# the chart row: a stopped fan is 0, a missing reading is an empty field, the sixth field marks the form (docs/hwlog-format.md)
+for c in 0:0 none:; do
+  SR=$W/sr25${c%%:*}; mksr "$SR"; echo 133 >"$SR/sys/class/hwmon/hwmon0/pwm1"; [ "${c%%:*}" = none ] || echo "${c%%:*}" >"$SR/sys/class/hwmon/hwmon0/fan1_input"
+  H25=$SR/var/local/emhttp/plugins/asustor-control/hwmon-history.csv
+  ASUSTOR_SYSROOT=$SR ASUSTOR_KVER=test bash "$HWMON" 2>/dev/null & hp=$!
+  for i in $(seq 100); do [ -s "$H25" ] && break; sleep 0.1; done
+  kill $hp; wait $hp || true
+  grep -qxE "[0-9]+,133,[0-9]+,[0-9]+,${c#*:},2" "$H25" && ok "hwmon: chart row with fan1_input ${c%%:*} ends in '${c#*:},2'" || bad "hwmon: chart row with fan1_input ${c%%:*}: '$(cat "$H25" 2>&1)'"
+done
 prune() { local rc=0; ASUSTOR_SYSROOT=$1 ASUSTOR_TEST_FN=prune_logdir bash "$HWMON" 2>/dev/null || rc=$?; return $rc; }
 SR=$W/sr9; mksr "$SR"; L=$SR/mnt/user/appdata/asustor-control/hwlog; mkdir -p "$L"
 for f in hwlog-2020-01-01.csv pwm-events-2020-01-01.log notours-2020-01-01.csv hwlog-$TODAY.csv; do echo x >"$L/$f"; done
@@ -191,6 +200,8 @@ bash -n "$HERE"/tests/mkserver.sh && bash -n "$HERE"/tests/render-test.sh && ok 
 if command -v node >/dev/null; then for f in "$HERE"/src/usr/local/emhttp/plugins/$NAME/js/*.js; do node --check "$f" && ok "node --check $(basename "$f")" || bad "node --check $f"; done; fi
 # a failed request is shown next to the control that sent it, and no success step runs for it
 if command -v node >/dev/null; then if out=$(node "$HERE/tests/js-failure-test.js" 2>&1); then ok "js failure handling: $(grep -c '^ok' <<<"$out") checks"; else bad "js failure handling:"; grep -v '^ok' <<<"$out"; fi; fi
+# the History tab tells a stopped fan from a missing reading, and still reads the rows of older versions
+if out=$(bash "$HERE/tests/history-test.sh" 2>&1); then ok "history: fan at 0 and no reading, $(grep -c '^ok' <<<"$out") checks"; else bad "history endpoint:"; grep -v '^ok' <<<"$out"; fi
 # the report says when its collector failed or timed out
 if out=$(bash "$HERE/tests/report-status-test.sh" 2>&1); then ok "report: collector exit status, $(grep -c '^ok' <<<"$out") checks"; else bad "report collector exit status:"; grep -v '^ok' <<<"$out"; fi
 bash -n "$HERE"/src/usr/local/emhttp/plugins/$NAME/scripts/ac-report && ok "bash -n ac-report" || bad "bash -n ac-report"
