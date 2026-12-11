@@ -383,7 +383,14 @@ logdir_op() {
         my @fst = stat($f) or exit 4;
         -f _ or exit 4;
         local $/; my $data = <STDIN>; $data = "" unless defined $data;
-        my $w = syswrite($f, $data); exit 5 unless defined $w && $w == length $data;
+        my $w = syswrite($f, $data);
+        exit 0 if defined $w && $w == length $data;
+        # Short or failed write (full pool): the caller keeps its buffer and sends the whole batch again, so the part
+        # that did get written is taken back first; a file that was empty before is removed, so that the next try
+        # writes the header again. If taking it back fails too, that is its own exit status (7), never ignored.
+        (truncate($f, $fst[7]) && !($ENV{ASUSTOR_TEST_FN} && $ENV{ASUSTOR_TEST_TRUNCATE_FAILS})) or exit 7;
+        unlink "$dir/$arg" if $fst[7] == 0;
+        exit 5;
     ' "$1" "$2" "$R" "$(basename "$(dirname "$LOGDIR")")" "$(basename "$LOGDIR")"
 }
 append_nofollow() { logdir_op append "$1"; }
@@ -416,6 +423,7 @@ flush_buffer() {
             6) warn_once "$R/mnt/user/appdata is a symlink that is not Unraid's exclusive share of appdata on its pool (target $(readlink "$R/mnt/user/appdata" 2>/dev/null)); behaviour log not written"
                write_status "appdata is a symlink that is not Unraid's exclusive share; buffering"; return 1 ;;
             4) warn_once "$file is a symlink, is not a regular file or cannot be opened; behaviour log not written" ;;
+            7) warn_once "append to $file ended short and the part written could not be removed; the file may hold a cut row and repeated rows" ;;
             *) warn_once "append to $file failed" ;;
         esac
         write_status "cannot write $file (code $rc); buffering"; return 1

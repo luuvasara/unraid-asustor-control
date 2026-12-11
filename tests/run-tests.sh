@@ -125,6 +125,27 @@ rc20=0; ASUSTOR_SYSROOT=$SR ASUSTOR_TEST_FN=flush_buffer timeout 10 bash "$HWMON
 got20=""; read -r -t 0.5 -u 5 got20 || true; exec 5>&-
 [ $rc20 -ne 0 ] && [ $rc20 -ne 124 ] && [ -z "$got20" ] && [ -n "$(BUF "$SR")" ] \
   && ok "hwmon: a FIFO with a reader as day file gets no rows (rows kept buffered)" || bad "hwmon: FIFO with a reader as day file: exit $rc20, it received '${got20:0:40}'"
+# a write that ends short (full pool; here a file size limit of 1024 bytes) leaves nothing behind: the retry sends the
+# whole batch again, so a part left in the file would give a cut row and repeated rows
+SR=$W/sr21; mksr "$SR"; L=$SR/mnt/user/appdata/asustor-control/hwlog; mkdir -p "$L"; F21=$L/hwlog-$TODAY.csv
+row21="1767225000,133,1694,51,53,2800000,0,51,CPU,,,2"; echo "$H" >"$F21"
+while [ $(( $(stat -c %s "$F21") + ${#row21} + 1 )) -le 1000 ]; do echo "$row21" >>"$F21"; done; cp "$F21" "$W/before21"
+for i in 1 2 3; do echo "17672256${i}0,133,1694,51,53,2800000,0,51,CPU,,,2"; done >"$SR/var/local/emhttp/plugins/asustor-control/hwlog-buffer.csv"; BUF "$SR" >"$W/rows21"
+short() { local rc=0; ( ulimit -f 1; ASUSTOR_SYSROOT=$1 ASUSTOR_TEST_FN=flush_buffer ASUSTOR_TEST_TRUNCATE_FAILS=${2:-} bash "$HWMON" 2>/dev/null ) || rc=$?; return $rc; }
+rc21=0; short "$SR" || rc21=$?
+[ $rc21 -ne 0 ] && cmp -s "$F21" "$W/before21" && [ "$(BUF "$SR")" = "$(cat "$W/rows21")" ] \
+  && ok "hwmon: a short write is taken back (day file as before, rows kept buffered)" || bad "hwmon: short write: exit $rc21, day file has $(( $(stat -c %s "$F21") - $(stat -c %s "$W/before21") )) bytes of a batch that will be sent again"
+flush "$SR" && cat "$W/before21" "$W/rows21" | cmp -s - "$F21" && [ -z "$(BUF "$SR")" ] \
+  && ok "hwmon: the retry then appends every row once" || bad "hwmon: after the retry: $(grep -c . "$F21") lines, $(awk -F, 'NF != 12' "$F21" | grep -c .) not 12 fields, $(sort "$F21" | uniq -d | grep -vc '^1767225000') repeated"
+SR=$W/sr22; mksr "$SR"; L=$SR/mnt/user/appdata/asustor-control/hwlog; mkdir -p "$L"; F22=$L/hwlog-$TODAY.csv
+for i in $(seq 10 39); do echo "17672256$i,133,1694,51,53,2800000,0,51,CPU,,,2"; done >"$SR/var/local/emhttp/plugins/asustor-control/hwlog-buffer.csv"
+rc22=0; short "$SR" || rc22=$?
+[ $rc22 -ne 0 ] && [ ! -e "$F22" ] && flush "$SR" && [ "$(head -1 "$F22")" = "$H" ] && [ "$(grep -c . "$F22")" = 31 ] \
+  && ok "hwmon: a short write to a new day file leaves no file without header" || bad "hwmon: short write to a new day file: exit $rc22, first line then '$(head -c 30 "$F22" 2>/dev/null)'"
+SR=$W/sr23; mksr "$SR"; L=$SR/mnt/user/appdata/asustor-control/hwlog; mkdir -p "$L"; cp "$W/before21" "$L/hwlog-$TODAY.csv"; cp "$W/rows21" "$SR/var/local/emhttp/plugins/asustor-control/hwlog-buffer.csv"
+rc23=0; short "$SR" 1 || rc23=$?
+[ $rc23 -ne 0 ] && grep -q 'WARNING: append to .*hwlog-'"$TODAY"'.csv ended short and the part written could not be removed' "$SR/var/local/emhttp/plugins/asustor-control/action.log" && grep -q '(code 7)' "$SR/var/local/emhttp/plugins/asustor-control/hwlog-status.json" \
+  && ok "hwmon: a short write that cannot be taken back is reported as such (warning, status code 7)" || bad "hwmon: failed roll-back not reported: exit $rc23, $(tail -1 "$SR/var/local/emhttp/plugins/asustor-control/action.log" 2>/dev/null)"
 prune() { local rc=0; ASUSTOR_SYSROOT=$1 ASUSTOR_TEST_FN=prune_logdir bash "$HWMON" 2>/dev/null || rc=$?; return $rc; }
 SR=$W/sr9; mksr "$SR"; L=$SR/mnt/user/appdata/asustor-control/hwlog; mkdir -p "$L"
 for f in hwlog-2020-01-01.csv pwm-events-2020-01-01.log notours-2020-01-01.csv hwlog-$TODAY.csv; do echo x >"$L/$f"; done
