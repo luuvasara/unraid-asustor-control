@@ -11,7 +11,7 @@ BIN=$HERE/src/usr/local/bin
 fail=0; ok() { echo "ok   $*"; }; bad() { echo "FAIL $*"; fail=1; }
 check() { if eval "$2"; then ok "$1"; else bad "$1"; fi; }
 waitfor() { local i; for i in $(seq "${2:-80}"); do eval "$1" && return 0; sleep 0.1; done; return 1; }   # $1 condition, $2 tenths of a second
-T=$(mktemp -d -p "$HERE/tests" .work.XXXXXX); trap 'rm -rf "$T"' EXIT
+T=$(mktemp -d -p "$HERE/tests" .work.XXXXXX) || { echo "FAIL no work folder under $HERE/tests"; exit 2; }; trap 'rm -rf "$T"' EXIT
 KV=6.18.58-Unraid
 
 mkroot() {                     # $1 root: AS6706T-like tree
