@@ -69,7 +69,9 @@ run_action() {                 # $1 button name, $2 short|long, $3 held ms
 
 handle_events() {              # reads the decoder's lines (12 x u16 per struct input_event) from fd 7
     local -a w; local t0="" ms long_ms
-    long_ms=$(( $(cfg_get long_press_s 3) * 1000 ))
+    long_ms=$(cfg_get long_press_s 3)     # 1 to 30 as on the page, anything else is the default; 10#: 08 is 8, not a bad octal number
+    [[ $long_ms =~ ^[0-9]+$ ]] && (( 10#$long_ms >= 1 && 10#$long_ms <= 30 )) || long_ms=3
+    long_ms=$(( 10#$long_ms * 1000 ))
     while read -r -u 7 -a w; do
         (( ${#w[@]} == 12 )) || continue
         [ "${w[8]}" = "$EV_KEY" ] && [ "${w[9]}" = "$KEY_COPY" ] || continue

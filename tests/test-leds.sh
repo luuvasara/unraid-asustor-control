@@ -210,6 +210,13 @@ waitfor "grep -q 'Button:' $A" 10
 check "buttons: one press on a live event stream is acted on within a second" "[ \"\$(grep -c 'Button: copy short press (300 ms)' $A)\" = 1 ]"
 kill $BP; wait $BP 2>/dev/null; exec 5>&-
 check "buttons: TERM ends the daemon and its pid file" "! kill -0 $BP 2>/dev/null && [ ! -e $R6/var/run/asustor-buttons.pid ]"
+# long_press_s written by hand: 08 is 8 seconds, a value that is no number of 1 to 30 is the default 3
+presses() { printf 'copy_short=log\ncopy_long=log\nlong_press_s=%s\n' "$1" > "$R6"/boot/config/plugins/asustor-control/leds.cfg; : > "$A"
+  ASUSTOR_SYSROOT=$R6 ASUSTOR_BUTTON_DEV=$T/events.bin ASUSTOR_ONESHOT=1 timeout 10 bash "$BIN"/asustor-buttons 2>"$T/btn2.err"; grep -o 'copy [a-z]* press ([0-9]* ms)' "$A" | paste -sd, -; }
+check "buttons: long_press_s=08 -> 8 s: the 300 ms and the 3.7 s press are both short" "[ \"\$(presses 08)\" = 'copy short press (300 ms),copy short press (3700 ms)' ] && ! grep -q 'value too great' $T/btn2.err"
+check "buttons: long_press_s=abc -> default 3 s: 300 ms short, 3.7 s long" "[ \"\$(presses abc)\" = 'copy short press (300 ms),copy long press (3700 ms)' ]"
+check "buttons: long_press_s=0 and 99 -> default 3 s" "[ \"\$(presses 0)\" = 'copy short press (300 ms),copy long press (3700 ms)' ] && [ \"\$(presses 99)\" = 'copy short press (300 ms),copy long press (3700 ms)' ]"
+check "buttons: long_press_s=5 -> 5 s: both short (control)" "[ \"\$(presses 5)\" = 'copy short press (300 ms),copy short press (3700 ms)' ]"
 
 # ---------------------------------------------------------------- asustor-kmods
 R7=$T/km; mkroot "$R7"; cp "$HERE"/src/usr/local/emhttp/plugins/asustor-control/kmods.manifest "$R7"/usr/local/emhttp/plugins/asustor-control/
