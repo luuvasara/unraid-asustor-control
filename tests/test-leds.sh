@@ -397,4 +397,21 @@ check "rc start: kmods=yesterday is not enabled" "! asked"
 addon 'leds_gpio gpio_keys_polled' 'kmods=no'
 check "rc start: kmods=no -> the add-on is not loaded (control)" "! asked"
 
+# ---------------------------------------------------------------- rc start/stop/restart: what failed is in the log line and the exit status
+mkdir -p "$R9"/sys/module/leds_gpio "$R9"/sys/module/gpio_keys_polled; : > "$ALOG"
+out=$(rcx start; echo "exit $?")
+check "rc start: all well -> 'Services started' in the Action Log, exit 0 (control)" "grep -q '\] Services started\$' $ALOG && grep -qx 'exit 0' <<<\"\$out\""
+out=$(rcx stop; echo "exit $?")
+check "rc stop: all well -> 'Services stopped', exit 0 (control)" "grep -q '\] Services stopped\$' $ALOG && grep -qx 'exit 0' <<<\"\$out\""
+sed -i 's/^enabled = false/enabled = true/' "$R9"/boot/config/plugins/asustor-control/lcd.ini; : > "$ALOG"      # the port is gone: the LCD daemon cannot start
+out=$(rcx start; echo "exit $?")
+check "rc start: the LCD daemon does not start -> the log line names it, exit 1, the other daemons run" \
+  "grep -q '\] Services started, except: asustor-lcd\$' $ALOG && ! grep -q '\] Services started\$' $ALOG && grep -qx 'exit 1' <<<\"\$out\" && [ -n \"\$(real hwmon)\" ] && [ -n \"\$(real leds)\" ]"
+: > "$ALOG"; out=$(rcx restart; echo "exit $?")
+check "rc restart: the same -> 'Services restarted, except: asustor-lcd', exit 1" "grep -q '\] Services restarted, except: asustor-lcd\$' $ALOG && ! grep -q '\] Services restarted\$' $ALOG && grep -qx 'exit 1' <<<\"\$out\""
+rcx stop >/dev/null
+sed -i 's/^enabled = true/enabled = false/' "$R9"/boot/config/plugins/asustor-control/lcd.ini; rm -rf "$R9"/sys/module/gpio_keys_polled; kcfg 'kmods=yes'; : > "$ALOG"
+out=$(ASUSTOR_KVER=$KV ASUSTOR_RUN_FAIL='modprobe gpio_keys_polled' rcx start; echo "exit $?"); rcx stop >/dev/null
+check "rc start: the add-on does not load -> the log line names it, exit 1" "grep -q '\] Services started, except: kmods\$' $ALOG && grep -q 'kmods: Not loaded on kernel' $ALOG && grep -qx 'exit 1' <<<\"\$out\""
+
 [ $fail -eq 0 ] && echo "test-leds: all passed" || { echo "test-leds: FAILED"; exit 1; }
