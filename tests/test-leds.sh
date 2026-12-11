@@ -176,9 +176,9 @@ check "leds: a drive that moved to another bay under the same name is followed (
 check "leds: bay 3 is now dark, the fault LED of the drive with read errors is on bay 4" "[ \"\$(cat $RM/sys/class/leds/sata3:red:disk/brightness)\" = 0 ] && [ \"\$(cat $RM/sys/class/leds/sata4:red:disk/brightness)\" = 1 ] && [ \"\$(cat $RM/sys/class/leds/sata3:green:disk/brightness)\" = 0 ]"
 kill $MP; wait $MP 2>/dev/null
 # a Stop that the page writes while the daemon is taking the previous request must not be deleted unread
-RL=$T/ledsl; mkroot "$RL"; SL=$RL/var/local/emhttp/plugins/asustor-control; echo "2 600" > "$SL/locate.req"
-ASUSTOR_SYSROOT=$RL ASUSTOR_ONESHOT=1 ASUSTOR_TEST_AFTER_LOCATE_READ="[ -e $T/stop.sent ] || { touch $T/stop.sent; echo 'stop 0' > $SL/locate.req; }" bash "$BIN"/asustor-leds 2>"$T/ledsl.err"
-check "leds: the locate request was taken and the Stop was written during it (control)" "[ -e $T/stop.sent ] && grep -q 'LED locate: bay 2 for 600s' $SL/action.log"
+RL=$T/ledsl; mkroot "$RL"; SL=$RL/var/local/emhttp/plugins/asustor-control; echo "2 600" > "$SL/locate.req"; echo "stop 0" > "$T/stop.next"
+ASUSTOR_SYSROOT=$RL ASUSTOR_ONESHOT=1 ASUSTOR_TEST_LOCATE_NEXT=$T/stop.next bash "$BIN"/asustor-leds 2>"$T/ledsl.err"
+check "leds: the locate request was taken and the Stop was written during it (control)" "[ ! -e $T/stop.next ] && grep -q 'LED locate: bay 2 for 600s' $SL/action.log"
 check "leds: a Stop that arrives while a request is being taken is still obeyed (locate ended, red LED of bay 2 steady)" "grep -q '\"locate_bay\":-1' $SL/leds.json && [ \"\$(cat $RL/sys/class/leds/sata2:red:disk/trigger)\" = none ] && [ ! -e $SL/locate.req ] && [ ! -e $SL/locate.req.taken ]"
 
 # ---------------------------------------------------------------- asustor-buttons
