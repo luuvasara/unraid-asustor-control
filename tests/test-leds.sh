@@ -131,20 +131,20 @@ check "leds: never touches power:* LEDs" "[ \"\$(cat $L/power:lcd/brightness)\" 
 # parity check running + array healthy
 for t in "$L"/*/trigger; do echo "[none] oneshot timer heartbeat" > "$t"; done   # plain files keep the last write
 printf 'mdState="STARTED"\nmdResync="123456"\nmdNumDisabled="0"\nmdNumInvalid="0"\nmdNumMissing="0"\n' > "$R4"/var/local/emhttp/var.ini
-ASUSTOR_SYSROOT=$R4 ASUSTOR_ONESHOT=1 bash "$BIN"/asustor-leds 2>/dev/null
+ASUSTOR_SYSROOT=$R4 ASUSTOR_ONESHOT=1 bash "$BIN"/asustor-leds 2>>"$T/leds.err"
 check "leds: parity check -> green:status slow blink, red:status off" "[ \"\$(cat $L/green:status/trigger)\" = timer ] && [ \"\$(cat $L/green:status/delay_on)\" = 1000 ] && [ \"\$(cat $L/red:status/brightness)\" = 0 ]"
 for t in "$L"/*/trigger; do echo "[none] oneshot timer heartbeat" > "$t"; done
 echo "bay_ports=6,5,4,3,2,1" > "$R4"/boot/config/plugins/asustor-control/leds.cfg
-ASUSTOR_SYSROOT=$R4 ASUSTOR_ONESHOT=1 bash "$BIN"/asustor-leds 2>/dev/null
+ASUSTOR_SYSROOT=$R4 ASUSTOR_ONESHOT=1 bash "$BIN"/asustor-leds 2>>"$T/leds.err"
 check "leds: bay_ports override reverses the map" \
   "python3 -c 'import json,sys; b=json.load(open(sys.argv[1]))[\"bays\"]; sys.exit(0 if [x[\"dev\"] for x in b]==[\"\",\"sdf\",\"\",\"sdd\",\"sdc\",\"sdb\"] else 1)' $J"
 R5=$T/noleds; mkroot "$R5"; rm -rf "$R5"/sys/class/leds
-ASUSTOR_SYSROOT=$R5 timeout 5 bash "$BIN"/asustor-leds 2>/dev/null; rc=$?
+ASUSTOR_SYSROOT=$R5 timeout 5 bash "$BIN"/asustor-leds 2>>"$T/leds.err"; rc=$?
 check "leds: no LED class devices -> exits 0 at once" "[ $rc -eq 0 ]"
 
 # CPU cost of the real loop (200 ms poll, 4 occupied bays, idle disks) over 20 s
 rm -f "$R4"/boot/config/plugins/asustor-control/leds.cfg
-ASUSTOR_SYSROOT=$R4 bash "$BIN"/asustor-leds 2>/dev/null & DP=$!
+ASUSTOR_SYSROOT=$R4 bash "$BIN"/asustor-leds 2>>"$T/leds.err" & DP=$!
 sleep 20
 read -r -a st < /proc/$DP/stat; ticks=$(( st[13] + st[14] + st[15] + st[16] )); hz=$(getconf CLK_TCK)
 kill $DP; wait $DP 2>/dev/null
@@ -152,6 +152,9 @@ pct=$(awk -v t=$ticks -v hz=$hz 'BEGIN{printf "%.2f", 100*t/hz/20}')
 echo "info leds daemon CPU over 20 s on this host: $ticks ticks = ${pct}% of one core (children included)"
 check "leds: daemon CPU < 2% of one core" "awk -v p=$pct 'BEGIN{exit !(p < 2)}'"
 check "leds: TERM restores a plain panel (status steady on, reds off)" "[ \"\$(cat $L/green:status/brightness)\" = 1 ] && [ \"\$(cat $L/sata3:red:disk/brightness)\" = 0 ] && [ ! -f $R4/var/run/asustor-leds.pid ]"
+# what the daemon says on stderr ends up in /var/log/asustor-leds.log, which nothing rotates: with empty bays (4 and 6 here)
+# it must stay at its start line, not grow by an error line per empty bay every 5 s
+check "leds: stderr of all runs above holds nothing but start lines" "[ -s $T/leds.err ] && ! grep -vE '^asustor-leds (started: |: no Asustor LED devices)' $T/leds.err | grep -m3 ."
 
 # ---------------------------------------------------------------- asustor-buttons
 R6=$T/btn; mkroot "$R6"
