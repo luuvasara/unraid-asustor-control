@@ -376,4 +376,25 @@ echo $D1 > "$(PF lcd)"; ASUSTOR_SYSROOT=$R9 "$R9"/usr/local/bin/asustor-lcd 2>/d
 check "lcd started by hand with another process's number in its pid file: that process is not signalled" "up $D1"
 kill "${DEC[@]}" 2>/dev/null; wait "${DEC[@]}" 2>/dev/null
 
+# ---------------------------------------------------------------- rc start: when the add-on is loaded
+kcfg() { printf '%s\n' "$1" > "$R9"/boot/config/plugins/asustor-control/leds.cfg; }
+addon() { local m; mkdir -p "$R9"/sys/module/leds_gpio "$R9"/sys/module/gpio_keys_polled; for m in $1; do rm -rf "$R9"/sys/module/$m; done; kcfg "$2"; out=$(ASUSTOR_KVER=$KV rcx start); rcx stop >/dev/null; }   # $1 drivers not loaded, $2 the leds.cfg line
+asked() { grep -q 'would run: /sbin/modprobe gpio_keys_polled' <<<"$out"; }      # rc called asustor-kmods load
+mkdir -p "$R9"/boot/config/plugins/asustor-control/kmods; cp "$HERE"/kmods/asustor-ledkeys-kmod-6.18.58_Unraid-x86_64-1.txz "$R9"/boot/config/plugins/asustor-control/kmods/
+sed -i 's/^enabled = true/enabled = false/' "$R9"/boot/config/plugins/asustor-control/lcd.ini
+addon gpio_keys_polled 'kmods=yes'
+check "rc start: add-on enabled, only leds_gpio loaded -> the add-on is loaded (the buttons need gpio_keys_polled)" asked
+addon leds_gpio 'kmods=yes'
+check "rc start: add-on enabled, only gpio_keys_polled loaded -> the add-on is loaded" asked
+addon '' 'kmods=yes'
+check "rc start: both drivers loaded -> nothing is loaded again" "! asked"
+addon 'leds_gpio gpio_keys_polled' 'kmods="yes"'
+check "rc start: kmods=\"yes\" (quotes written by hand) is enabled, as the driver check reads it" asked
+out=$(ASUSTOR_SYSROOT=$R9 ASUSTOR_KVER=$KV bash "$BIN"/asustor-drivercheck; cat "$R9"/var/local/emhttp/plugins/asustor-control/drivers.json)
+check "drivercheck reads the same line as enabled (add-on enabled but not loaded)" "grep -q 'add-on' <<<\"\$out\""
+addon 'leds_gpio gpio_keys_polled' 'kmods=yesterday'
+check "rc start: kmods=yesterday is not enabled" "! asked"
+addon 'leds_gpio gpio_keys_polled' 'kmods=no'
+check "rc start: kmods=no -> the add-on is not loaded (control)" "! asked"
+
 [ $fail -eq 0 ] && echo "test-leds: all passed" || { echo "test-leds: FAILED"; exit 1; }

@@ -142,14 +142,21 @@ start_simple() {               # $1 bin, $2 pidfile, $3 name: daemons that exit 
     nohup "$1" >> "$R/var/log/$3.log" 2>&1 &
 }
 
-kmods_enabled() { grep -q '^kmods=yes' "$LEDCFG" 2>/dev/null; }
+cfg_get() {                    # $1 key, $2 default: leds.cfg, read the way the daemons and the driver check read it
+    local k v
+    [ -f "$LEDCFG" ] && while IFS='=' read -r k v; do
+        [ "$k" = "$1" ] && { v=${v%%#*}; v=${v//\"/}; echo "${v// /}"; return; }
+    done < "$LEDCFG"
+    echo "$2"
+}
+kmods_enabled() { [ "$(cfg_get kmods no)" = yes ]; }
 
 # Optional LED/button module add-on: load from the flash cache before the daemons start. Binding
 # leds-gpio re-drives the panel GPIOs (power:lcd included) for a moment, so the LCD daemon is
 # (re)started after this, never before.
 load_kmods() {
     kmods_enabled || return 0
-    [ -d "$R/sys/module/leds_gpio" ] && return 0
+    [ -d "$R/sys/module/leds_gpio" ] && [ -d "$R/sys/module/gpio_keys_polled" ] && return 0   # both drivers, not just one
     "$R/usr/local/bin/asustor-kmods" load 2>&1 | while read -r l; do echo "$l"; ac_log "kmods: $l"; done
 }
 
