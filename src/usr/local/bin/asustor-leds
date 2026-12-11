@@ -158,7 +158,9 @@ LOCATE_BAY=0; LOCATE_END=0
 check_locate() {               # request file: "<bay 1-6|0=all|stop> <seconds>"
     local bay secs
     [ -f "$REQ" ] || return
-    read -r bay secs < "$REQ"; rm -f "$REQ"
+    read -r bay secs < "$REQ"
+    [ -n "${ASUSTOR_ONESHOT:-}" ] && [ -n "${ASUSTOR_TEST_AFTER_LOCATE_READ:-}" ] && bash -c "$ASUSTOR_TEST_AFTER_LOCATE_READ"   # tests: a request that arrives now
+    rm -f "$REQ"
     if [ "$bay" = "stop" ]; then LOCATE_END=0; return; fi
     [[ $bay =~ ^[0-6]$ ]] || return
     [[ $secs =~ ^[0-9]+$ ]] && (( secs >= 1 && secs <= 600 )) || secs=30
