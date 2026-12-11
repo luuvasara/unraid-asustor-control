@@ -213,4 +213,64 @@ echo "kernel/drivers/input/keyboard/gpio_keys_polled.ko" >> "$R8"/lib/modules/$K
 out=$(ASUSTOR_SYSROOT=$R8 ASUSTOR_KVER=$KV bash "$BIN"/asustor-kmods install 2>&1); rc=$?
 check "kmods: drivers built into the kernel -> nothing installed" "[ $rc -eq 0 ] && ! grep -q 'installpkg' <<<\"\$out\" && grep -q 'from kernel' <<<\"\$out\""
 
+# ---------------------------------------------------------------- rc.asustor-control and asustor-lcd in a fake root
+# Both take ASUSTOR_SYSROOT like the other scripts. Without it every path must be the server's own.
+RC=$HERE/src/etc/rc.d/rc.asustor-control
+vars() {                       # $1 script, $2 sysroot or "": the path variables the script would use
+    env -u ASUSTOR_SYSROOT ${2:+ASUSTOR_SYSROOT=$2} bash -c 'eval "$(grep -E "^(R|[A-Z_]+)=\"(\\\$R/|\\\$\{ASUSTOR_SYSROOT)" "$0")"
+        for v in LOGFILE LCD_BIN LCD_PID HWMON_BIN HWMON_PID LEDS_BIN LEDS_PID BUTTONS_BIN BUTTONS_PID LEDCFG CONFIG PIDFILE STATE; do
+            [ -n "${!v:-}" ] && printf "%s=%s " "$v" "${!v}"; done' "$1"
+}
+WANT_RC="LOGFILE=/var/local/emhttp/plugins/asustor-control/action.log LCD_BIN=/usr/local/bin/asustor-lcd LCD_PID=/var/run/asustor-lcd.pid HWMON_BIN=/usr/local/bin/asustor-hwmon HWMON_PID=/var/run/asustor-hwmon.pid LEDS_BIN=/usr/local/bin/asustor-leds LEDS_PID=/var/run/asustor-leds.pid BUTTONS_BIN=/usr/local/bin/asustor-buttons BUTTONS_PID=/var/run/asustor-buttons.pid LEDCFG=/boot/config/plugins/asustor-control/leds.cfg "
+WANT_LCD="CONFIG=/boot/config/plugins/asustor-control/lcd.ini PIDFILE=/var/run/asustor-lcd.pid STATE=/var/local/emhttp/plugins/asustor-control/lcd.json "
+GOT_RC=$(vars "$RC" ""); GOT_LCD=$(vars "$BIN"/asustor-lcd "")
+check "rc: without ASUSTOR_SYSROOT every path is the server's own" "[ \"\$GOT_RC\" = \"\$WANT_RC\" ]"
+check "lcd: without ASUSTOR_SYSROOT every path is the server's own" "[ \"\$GOT_LCD\" = \"\$WANT_LCD\" ]"
+GOT_RC=$(vars "$RC" /fake); GOT_LCD=$(vars "$BIN"/asustor-lcd /fake)
+check "rc, lcd: with ASUSTOR_SYSROOT the same paths under it" "[ \"\$GOT_RC\" = \"\${WANT_RC//=\\//=/fake/}\" ] && [ \"\$GOT_LCD\" = \"\${WANT_LCD//=\\//=/fake/}\" ]"
+# no other absolute path is left outside the prefix (the time-zone database and the port's default name excepted)
+LEFT=$(for f in "$RC" "$BIN"/asustor-lcd; do sed -e 's#[0-9]*>/dev/null##g' -e 's#"\$R"/#R/#g' "$f" | grep -nE '(^|[ "=(<>])/(var|usr|sys|boot|dev|proc|mnt|etc)/' | grep -vE '^[0-9]+: *#|/usr/share/zoneinfo/|cfg port /dev/ttyS1|Usage:'; done)
+check "rc, lcd: no absolute path outside the prefix" "[ -z \"\$LEFT\" ]"
+TR=$(env -u ASUSTOR_SYSROOT bash -x "$RC" status 2>&1)   # read-only: looks at four pid files
+check "rc: status without ASUSTOR_SYSROOT looks at /var/run" "grep -q -- '-f /var/run/asustor-lcd.pid' <<<\"\$TR\" && grep -q -- '-f /var/run/asustor-buttons.pid' <<<\"\$TR\""
+
+R9=$T/rc; mkroot "$R9"; mkdir -p "$R9"/usr/local/bin "$R9"/var/log "$R9"/dev "$R9"/sys/class/hwmon/hwmon0
+echo it8625 > "$R9"/sys/class/hwmon/hwmon0/name; echo 133 > "$R9"/sys/class/hwmon/hwmon0/pwm1; echo 1694 > "$R9"/sys/class/hwmon/hwmon0/fan1_input
+cp "$BIN"/asustor-* "$R9"/usr/local/bin/; chmod 755 "$R9"/usr/local/bin/asustor-*
+cp "$HERE"/src/usr/local/emhttp/plugins/asustor-control/kmods.manifest "$R9"/usr/local/emhttp/plugins/asustor-control/
+rcx() { ASUSTOR_SYSROOT=$R9 setsid -w bash "$RC" "$@" 2>&1; }   # own session, as when Unraid's plugin manager or the page runs it
+ALOG=$R9/var/local/emhttp/plugins/asustor-control/action.log
+serial() {                     # $1 root: a pseudo terminal stands in for the LCD's serial port; what the daemon sends lands in $2
+    python3 -I - "$1/dev/ttyS1" "$2" <<'EOF' &
+import os, select, signal, sys
+m, s = os.openpty()
+os.symlink(os.ttyname(s), sys.argv[1])
+out = open(sys.argv[2], 'wb', buffering=0)
+signal.signal(signal.SIGTERM, lambda *a: sys.exit(0))
+while True:
+    if select.select([m], [], [], 0.2)[0]: out.write(os.read(m, 4096))
+EOF
+    SERIAL_PID=$!; local i; for i in $(seq 50); do [ -e "$1/dev/ttyS1" ] && break; sleep 0.1; done
+}
+frame() {                      # $1 capture file, $2 line (0/1), $3 text: is that 16-character line in what was sent?
+    python3 -I - "$1" "$2" "$3" <<'EOF'
+import sys
+text = sys.argv[3].ljust(16)[:16].encode()
+msg = bytes([0xF0, 18, 0x27, int(sys.argv[2]), 0]) + text
+sys.exit(0 if msg + bytes([sum(msg) & 0xFF]) in open(sys.argv[1], 'rb').read() else 1)
+EOF
+}
+waitfor() { local i; for i in $(seq "${2:-80}"); do eval "$1" && return 0; sleep 0.1; done; return 1; }
+printf '[lcd]\nenabled = true\nport = /dev/ttyS1\ncycle_interval = 30\nscreens = array\n' > "$R9"/boot/config/plugins/asustor-control/lcd.ini
+serial "$R9" "$T/lcd.bytes"
+ASUSTOR_SYSROOT=$R9 "$R9"/usr/local/bin/asustor-lcd 2>"$T/lcd.err" & LCDP=$!
+waitfor "[ -s $R9/var/local/emhttp/plugins/asustor-control/lcd.json ]"
+check "lcd: runs in the fake root (pid file and lcd.json there, array state from its var.ini)" "[ \"\$(cat $R9/var/run/asustor-lcd.pid)\" = $LCDP ] && grep -q '\"line2\": \"Started\"' $R9/var/local/emhttp/plugins/asustor-control/lcd.json"
+kill $LCDP; wait $LCDP; rc=$?
+check "lcd: both lines go to the serial port as 16-character frames" "frame $T/lcd.bytes 0 'Array Status:' && frame $T/lcd.bytes 1 'Started'"
+check "lcd: TERM says goodbye on the panel, removes the pid file, exit 0" "[ $rc -eq 0 ] && frame $T/lcd.bytes 1 'Shutting down...' && [ ! -e $R9/var/run/asustor-lcd.pid ]"
+kill $SERIAL_PID; wait $SERIAL_PID 2>/dev/null; rm -f "$R9"/dev/ttyS1
+out=$(rcx status)
+check "rc: status in the fake root: nothing runs" "[ \"\$(grep -c ': stopped' <<<\"\$out\")\" = 4 ]"
+
 [ $fail -eq 0 ] && echo "test-leds: all passed" || { echo "test-leds: FAILED"; exit 1; }

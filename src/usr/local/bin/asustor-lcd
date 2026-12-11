@@ -2,15 +2,18 @@
 # shellcheck disable=SC2206,SC2059  # kept as written: tested behaviour (tests/test-leds.sh, run-tests.sh); globs and word splitting here are intended
 # asustor-lcd: LCD display daemon for Asustor NAS on Unraid
 # Implements Asustor serial protocol (per mafredri/lcm) for 16x2 LCD
+# ASUSTOR_SYSROOT prefixes every absolute path the daemon reads or writes, the serial port included,
+# the time-zone database excepted (test hook, as in the other daemons; never set on a server).
 set -uo pipefail
 
-TZ=$(sed -n 's/^timeZone="\(.*\)"/\1/p' /boot/config/ident.cfg 2>/dev/null | tr -d '\r')
+R="${ASUSTOR_SYSROOT:-}"
+TZ=$(sed -n 's/^timeZone="\(.*\)"/\1/p' "$R/boot/config/ident.cfg" 2>/dev/null | tr -d '\r')
 [ -n "$TZ" ] && [ ! -f "/usr/share/zoneinfo/$TZ" ] && TZ="${TZ/Kiev/Kyiv}"
 export TZ="${TZ:-UTC}"
 
-CONFIG="/boot/config/plugins/asustor-control/lcd.ini"
-PIDFILE="/var/run/asustor-lcd.pid"
-STATE="/var/local/emhttp/plugins/asustor-control/lcd.json"
+CONFIG="$R/boot/config/plugins/asustor-control/lcd.ini"
+PIDFILE="$R/var/run/asustor-lcd.pid"
+STATE="$R/var/local/emhttp/plugins/asustor-control/lcd.json"
 
 MSG_COMMAND=240     # 0xF0
 FUNC_FLUSH=0        # 0x00
@@ -112,12 +115,12 @@ screen_ip() {
 
 screen_temps() {
     local max_d=0 cpu=""
-    if [ -f /var/local/emhttp/disks.ini ]; then
+    if [ -f "$R/var/local/emhttp/disks.ini" ]; then
         max_d=$(awk -F= '/^temp=/{gsub(/"/, "", $2); if ($2 != "*" && $2+0 > m) m=$2+0} END{print m+0}' \
-            /var/local/emhttp/disks.ini)
+            "$R/var/local/emhttp/disks.ini")
     fi
     local h
-    for h in /sys/class/hwmon/hwmon*; do
+    for h in "$R"/sys/class/hwmon/hwmon*; do
         [ "$(cat "$h/name" 2>/dev/null)" = "coretemp" ] || continue
         local f val mx=0
         for f in "$h"/temp*_input; do
@@ -135,8 +138,8 @@ screen_temps() {
 screen_array() {
     L1="Array Status:"
     local st=""
-    if [ -f /var/local/emhttp/var.ini ]; then
-        st=$(sed -n 's/^mdState="\?\([^"]*\)"\?$/\1/p' /var/local/emhttp/var.ini)
+    if [ -f "$R/var/local/emhttp/var.ini" ]; then
+        st=$(sed -n 's/^mdState="\?\([^"]*\)"\?$/\1/p' "$R/var/local/emhttp/var.ini")
     fi
     case "$st" in
         STARTED)  L2="Started" ;;
@@ -149,7 +152,7 @@ screen_array() {
 screen_time() {
     L1=$(date '+%H:%M:%S')
     local secs
-    secs=$(awk '{print int($1)}' /proc/uptime 2>/dev/null) || secs=0
+    secs=$(awk '{print int($1)}' "$R/proc/uptime" 2>/dev/null) || secs=0
     local d=$((secs/86400)) h=$(( (secs%86400)/3600 )) m=$(( (secs%3600)/60 ))
     if (( d > 0 )); then
         L2="Up ${d}d ${h}h ${m}m"
@@ -162,7 +165,7 @@ screen_fan() {
     # Read the fan directly from the IT87/NCT hwmon chip (read-only).
     # Fan control itself lives in FanCtrl Plus since 2026.05.29b.
     local h name hw="" pwm="" rpm=""
-    for h in /sys/class/hwmon/hwmon*; do
+    for h in "$R"/sys/class/hwmon/hwmon*; do
         name=$(cat "$h/name" 2>/dev/null)
         case "$name" in it8*|nct*) hw=$h; break;; esac
     done
@@ -200,7 +203,7 @@ fi
 echo $$ > "$PIDFILE"
 
 enabled=$(cfg enabled true)
-PORT=$(cfg port /dev/ttyS1)
+PORT=$R$(cfg port /dev/ttyS1)
 cycle=$(cfg cycle_interval 5)
 screens_str=$(cfg screens "hostname,ip,temps,array,time")
 
