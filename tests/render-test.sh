@@ -12,6 +12,8 @@ OUT=${OUT:-$HERE/tests/.work/shots}; mkdir -p "$OUT"
 PLUGIN_ROOT=$HERE "$HERE/kit/render/fetch-webgui.sh" >/dev/null
 W=$HERE/tests/.work/render; rm -rf "$W"; mkdir -p "$W/bin"
 fail=0; ok() { echo "ok   $*"; }; bad() { echo "FAIL $*"; fail=1; }
+# a screenshot counts only when this run wrote it: the folder is kept between runs, so the old file goes first
+snap() { rm -f "$2"; shot "$1" "$2"; [ -s "$2" ] || bad "no screenshot written: ${2##*/}"; }
 VER=$(sed -n 's/^ *<!ENTITY version *"\([^"]*\)">.*/\1/p' "$HERE/$NAME.plg")
 printf '#!/bin/sh\necho %s\n' "$VER" >"$W/bin/plugin"; chmod 755 "$W/bin/plugin"
 python3 -I "$HERE/tests/harness/mkfixture.py" "$W/fx" >/dev/null
@@ -31,8 +33,7 @@ for theme in black white gray azure; do
   web=$W/web-$theme; stage_web "$web" || exit 1; stub "$web"
   port=$(free_port); start_harness "$web" "$port" "$theme" "$TABS"; echo "$port" >"$W/port-$theme"
   for t in 1:overview 2:lcd 3:leds 4:history 5:hardware 6:report 7:about; do
-    shot "http://127.0.0.1:$port/?tab=${t%%:*}" "$OUT/$NAME-${t#*:}-$theme.png"
-    [ -s "$OUT/$NAME-${t#*:}-$theme.png" ] || bad "$theme: no screenshot of ${t#*:}"
+    snap "http://127.0.0.1:$port/?tab=${t%%:*}" "$OUT/$NAME-${t#*:}-$theme.png"
   done
   dom "http://127.0.0.1:$port/?tab=1" "$W/dom-$theme.html"; D=$W/dom-$theme.html
   [ "$theme" != black ] || dom "http://127.0.0.1:$port/?tab=5" "$W/dom-hw-black.html"
@@ -62,7 +63,7 @@ export DRIVEMAP_ROOT=$K2 AC_SYS=$K2/sys
 web=$W/web-other; stage_web "$web" || exit 1; stub "$web"
 port=$(free_port); start_harness "$web" "$port" black "$TABS"
 dom "http://127.0.0.1:$port/?tab=1" "$W/dom-other.html"; D=$W/dom-other.html
-shot "http://127.0.0.1:$port/?tab=1" "$OUT/$NAME-overview-other-black.png"
+snap "http://127.0.0.1:$port/?tab=1" "$OUT/$NAME-overview-other-black.png"
 ! grep -q 'class="enc-bay ' "$D" && grep -q 'This server is not an Asustor AS6706T' "$D" && grep -q 'Checked on an AS6706T only' "$D" && grep -q 'not an AS6706T, or its SATA controller is not seen' "$D" && ok "another board: no drawing, said so; Hardware says so too" || bad "another board"
 [ "$(curl -s -d action=bays "http://127.0.0.1:$port/plugins/$NAME/kit/enclosures.php")" = '{"ok":true,"bays":{}}' ] && ok "another board: no Main page labels" || bad "another board: labels"
 if grep -E "PHP (Warning|Fatal|Parse|Notice|Deprecated)" "$web.log" | head -5; then bad "another board: PHP errors"; fi
@@ -76,7 +77,7 @@ export DRIVEMAP_ROOT=$K3 AC_SYS=$K3/sys
 web=$W/web-nocaps; stage_web "$web" || exit 1; stub "$web"
 port=$(free_port); start_harness "$web" "$port" black "$TABS"
 dom "http://127.0.0.1:$port/?tab=5" "$W/dom-nocaps.html"; D=$W/dom-nocaps.html
-rm -f "$OUT/$NAME-hardware-nocaps-black.png"; shot "http://127.0.0.1:$port/?tab=5" "$OUT/$NAME-hardware-nocaps-black.png"
+snap "http://127.0.0.1:$port/?tab=5" "$OUT/$NAME-hardware-nocaps-black.png"
 grep -q 'ASMedia ASM1166' "$D" && grep -q 'AHCI capabilities: not readable on this server' "$D" && ! grep -q 'enclosure management offered' "$D" && ! grep -q 'port multipliers supported' "$D" && ok "Hardware: unreadable AHCI capabilities are shown as not known" || bad "Hardware without ahci_host_caps: $(grep -o 'AHCI capabilities[^<]*' "$D" | head -c 200)"
 if grep -E "PHP (Warning|Fatal|Parse|Notice|Deprecated)" "$web.log" | head -5; then bad "no capability word: PHP errors"; fi
 render_cleanup
@@ -86,7 +87,7 @@ web=$W/web-fail; stage_web "$web" || exit 1
 printf '<?php\nhttp_response_code(500);\necho "failed";\n' >"$web/plugins/$NAME/include/ajax.php"
 port=$(free_port); start_harness "$web" "$port" black "$TABS"
 dom "http://127.0.0.1:$port/?tab=1" "$W/dom-fail.html"; D=$W/dom-fail.html
-shot "http://127.0.0.1:$port/?tab=1" "$OUT/$NAME-overview-failing-black.png"
+snap "http://127.0.0.1:$port/?tab=1" "$OUT/$NAME-overview-failing-black.png"
 grep -q 'id="ac-status-text">Reading the status failed: HTTP 500 Internal Server Error.<' "$D" && grep -q 'Reading the action log failed: HTTP 500' "$D" && grep -q 'id="ac-lcd-result" role="status" class="ac-hot">Reading the LCD settings failed: HTTP 500' "$D" && grep -q 'Reading the LEDs failed: HTTP 500' "$D" && ok "failing endpoint: status, action log, LCD and LED parts each say what failed" || bad "failing endpoint: $(grep -oE 'id="ac-(status-text|action-log|lcd-result|leds-note)"[^>]*>[^<]*' "$D")"
 render_cleanup
 [ $fail = 0 ] && echo "ALL PASSED" || echo FAILED
