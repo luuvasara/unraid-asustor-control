@@ -223,6 +223,19 @@ rm -f "$R8"/var/log/packages/*; echo "kernel/drivers/leds/leds-gpio.ko" > "$R8"/
 echo "kernel/drivers/input/keyboard/gpio_keys_polled.ko" >> "$R8"/lib/modules/$KV/modules.builtin
 out=$(ASUSTOR_SYSROOT=$R8 ASUSTOR_KVER=$KV bash "$BIN"/asustor-kmods install 2>&1); rc=$?
 check "kmods: drivers built into the kernel -> nothing installed" "[ $rc -eq 0 ] && ! grep -q 'installpkg' <<<\"\$out\" && grep -q 'from kernel' <<<\"\$out\""
+# a step that fails is reported: no "loaded" line, not exit 0 (ASUSTOR_RUN_FAIL: commands that fail in the fake root)
+kmo() { ASUSTOR_SYSROOT=$1 ASUSTOR_KVER=$KV ASUSTOR_RUN_FAIL=$2 bash "$BIN"/asustor-kmods "$3" 2>&1; }
+cp "$HERE"/kmods/asustor-ledkeys-kmod-6.18.58_Unraid-x86_64-1.txz "$R7"/boot/config/plugins/asustor-control/kmods/
+out=$(kmo "$R7" 'installpkg' load); rc=$?
+check "kmods: installpkg fails -> exit 7, says so, no 'loaded' line, no modprobe" "[ $rc -eq 7 ] && grep -q 'installpkg .* failed' <<<\"\$out\" && ! grep -q 'modules loaded' <<<\"\$out\" && ! grep -q 'would run: /sbin/modprobe' <<<\"\$out\""
+out=$(kmo "$R7" 'modprobe gpio_keys_polled' load); rc=$?
+check "kmods: one of the two drivers does not load -> exit 7, named, no 'loaded' line" "[ $rc -eq 7 ] && grep -q 'Not loaded on kernel $KV: gpio_keys_polled' <<<\"\$out\" && ! grep -q 'modules loaded' <<<\"\$out\""
+out=$(kmo "$R7" 'modprobe ledtrig' load); rc=$?
+check "kmods: only LED triggers fail to load -> warnings, still loaded (exit 0)" "[ $rc -eq 0 ] && [ \"\$(grep -c 'warning: modprobe ledtrig' <<<\"\$out\")\" = 3 ] && grep -q 'LED/button modules loaded for kernel $KV.' <<<\"\$out\""
+rm -f "$R8"/lib/modules/$KV/modules.builtin
+printf 'PACKAGE NAME: asustor_pfd-20990101-%s-1\nFILE LIST:\nlib/modules/%s/kernel/drivers/leds/leds-gpio.ko.xz\nlib/modules/%s/kernel/drivers/input/keyboard/gpio_keys_polled.ko.xz\n' "$KV" "$KV" "$KV" > "$R8"/var/log/packages/asustor_pfd-20990101-$KV-1
+out=$(kmo "$R8" 'modprobe leds-gpio' load); rc=$?
+check "kmods: another package's driver does not load -> exit 7, no 'Using' line" "[ $rc -eq 7 ] && grep -q 'Not loaded on kernel $KV: leds-gpio' <<<\"\$out\" && ! grep -q '^Using' <<<\"\$out\""
 
 # ---------------------------------------------------------------- rc.asustor-control and asustor-lcd in a fake root
 # Both take ASUSTOR_SYSROOT like the other scripts. Without it every path must be the server's own.

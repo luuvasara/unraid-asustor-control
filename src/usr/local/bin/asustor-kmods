@@ -31,6 +31,17 @@ run() {
     echo "would run: $*" >&8
     [ -z "${ASUSTOR_RUN_FAIL:-}" ] || [[ ! "$*" =~ $ASUSTOR_RUN_FAIL ]]
 }
+load_mods() {                   # modprobe all of $MODS; returns 1 when one of the two drivers did not load
+    local m bad=""
+    for m in $MODS; do
+        run /sbin/modprobe "$m" && continue
+        echo "warning: modprobe $m failed"
+        case "$m" in leds-gpio|gpio_keys_polled) bad="$bad $m" ;; esac
+    done
+    [ -z "$bad" ] && return 0
+    echo "Not loaded on kernel $KV:$bad. The LEDs and buttons keep their firmware state."
+    return 1
+}
 
 lookup() {                      # sets FILE MD5 URLBASE for $KV from the manifest
     local k f m
@@ -77,7 +88,7 @@ status)
     echo "kernel $KV: no build (builds exist for: $(builds))"; exit 3 ;;
 install|load)
     if P=$(provider); then          # prefer the platform-driver package's (or kernel's) own copy
-        for m in $MODS; do run /sbin/modprobe "$m" || echo "warning: modprobe $m failed"; done
+        load_mods || exit 7
         echo "Using leds-gpio/gpio-keys-polled from $P on kernel $KV; the add-on package was not installed."
         exit 0
     fi
@@ -93,10 +104,11 @@ install|load)
     if [ -f "$CACHE/$FILE" ] && [ "$(md5sum < "$CACHE/$FILE" | cut -d' ' -f1)" != "$MD5" ]; then
         echo "MD5 mismatch for $FILE; removed it, nothing installed."; rm -f "$CACHE/$FILE"; exit 5
     fi
-    [ -d "$R/var/log/packages" ] && ls "$R/var/log/packages/${FILE%.txz}" >/dev/null 2>&1 \
-        || run installpkg "$CACHE/$FILE" >/dev/null
-    run /sbin/depmod -a "$KV"
-    for m in $MODS; do run /sbin/modprobe "$m" || echo "warning: modprobe $m failed"; done
+    if ! { [ -d "$R/var/log/packages" ] && ls "$R/var/log/packages/${FILE%.txz}" >/dev/null 2>&1; }; then
+        run installpkg "$CACHE/$FILE" >/dev/null || { echo "installpkg $FILE failed; nothing was loaded."; exit 7; }
+    fi
+    run /sbin/depmod -a "$KV" || echo "warning: depmod failed"
+    load_mods || exit 7
     [ -d "$R/sys/module/asustor" ] || echo "note: the asustor platform driver is not loaded, so there are no LEDs/buttons to bind to."
     echo "LED/button modules loaded for kernel $KV." ;;
 remove)
