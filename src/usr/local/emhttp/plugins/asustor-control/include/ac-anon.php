@@ -3,8 +3,8 @@
  * Replaces identifying values with stable placeholders: the same value gets the same placeholder everywhere in one report
  * (<serial-1>, <mac-1>, <wwn-1>, <uuid-1>, <partuuid-1>, <label-1>, <host-1>, <ip-1>, <ipv6-1>, <user-1>).
  * Two passes:
- *   1. known values read from this server (acs_anon_known): disk serials from Unraid's disk ids (disks.ini, devs.ini: flash
- *      and every disk) and from sysfs (NVMe: device/serial; SATA and SAS drives have no such attribute, their serial is in
+ *   1. known values read from this server (acs_anon_known): disk serials and WWNs from Unraid's disk ids (disks.ini,
+ *      devs.ini: flash and every disk; acs_anon_id_parts) and from sysfs (NVMe: device/serial; SATA and SAS drives have no such attribute, their serial is in
  *      SCSI VPD page 0x80, device/vpd_pg80) and udev's database (/run/udev/data: ID_SERIAL_SHORT, ID_SERIAL, ID_SCSI_SERIAL),
  *      USB serials (/sys/bus/usb/devices/<dev>/serial, root hubs excepted), DMI serials and UUID,
  *      the hostname, the users of /etc/passwd with uid >= 1000, filesystem labels (by-label);
@@ -16,17 +16,30 @@
 function acs_read(string $f): string { $v = @file_get_contents($f); return $v === false ? '' : trim($v); }
 function acs_lines(string $f): array { return @file($f, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: []; }
 
+/* What one of Unraid's disk ids gives away: [serials, wwns]. An id is "<model>_<serial>"; some drives have their WWN after
+ * it ("_3" and 16 hex digits), USB ids end in "-0:0" (LUN). ex. "ST8000VN004-2M2101_ZPV0EXAMP2_35000c500e0a1b2c3": serial
+ * ZPV0EXAMP2, not the WWN at the end. An id that does not split that way (no "_", or nothing of at least six characters
+ * where the serial should be) is returned whole, so it is masked in one piece instead of staying readable. */
+function acs_anon_id_parts(string $id): array {
+  $whole = $id;
+  $id = preg_replace('/-\d+:\d+$/', '', $id);                 // USB ids end in "-0:0" (LUN)
+  $p = explode('_', $id); $wwn = [];
+  if (count($p) > 1 && preg_match('/^3[0-9a-f]{16}$/i', end($p))) $wwn[] = array_pop($p);
+  $s = count($p) > 1 ? end($p) : '';
+  return [strlen($s) >= 6 ? [$s] : [$whole, $id], $wwn];
+}
+
 function acs_anon_known(array $p): array {
-  $k = ['serial' => [], 'host' => [], 'user' => [], 'label' => [], 'uuid' => []];
+  $k = ['serial' => [], 'wwn' => [], 'host' => [], 'user' => [], 'label' => [], 'uuid' => []];
   foreach ([$p['disks_ini'], $p['devs_ini']] as $f) {
     $ini = is_readable($f) ? @parse_ini_file($f, true, INI_SCANNER_RAW) : false;
     if (!is_array($ini)) continue;
     foreach ($ini as $d) {
       $id = is_array($d) ? (string)($d['id'] ?? '') : '';
       if ($id === '') continue;
-      $id = preg_replace('/-\d+:\d+$/', '', $id);                 // USB ids end in "-0:0" (LUN)
-      $i = strrpos($id, '_');
-      if ($i !== false && strlen($id) - $i > 4) $k['serial'][] = substr($id, $i + 1);
+      [$s, $w] = acs_anon_id_parts($id);
+      foreach ($s as $v) $k['serial'][] = $v;
+      foreach ($w as $v) $k['wwn'][] = $v;
     }
   }
   foreach (glob(($p['usbdev'] ?? '/sys/bus/usb/devices') . '/*/serial') ?: [] as $f) {
