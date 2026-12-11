@@ -17,14 +17,20 @@
 # running kernel, that copy wins: install/load only modprobe it and never install ours.
 #
 # ASUSTOR_SYSROOT prefixes paths and ASUSTOR_KVER replaces `uname -r` (test hooks; with a
-# SYSROOT set, installpkg/modprobe/wget are not run, only reported).
+# SYSROOT set, installpkg/modprobe/wget are not run, only reported; a reported command that
+# matches the regex in ASUSTOR_RUN_FAIL counts as failed).
 
 R="${ASUSTOR_SYSROOT:-}"
 KV="${ASUSTOR_KVER:-$(uname -r)}"
 MANIFEST="$R/usr/local/emhttp/plugins/asustor-control/kmods.manifest"
 CACHE="$R/boot/config/plugins/asustor-control/kmods"
 MODS="leds-gpio gpio_keys_polled ledtrig-oneshot ledtrig-timer ledtrig-heartbeat"
-run() { if [ -n "$R" ]; then echo "would run: $*" >&2; else "$@"; fi; }
+[ -z "$R" ] || exec 8>&2        # the reports of run(), also where a call's own stderr is discarded
+run() {
+    if [ -z "$R" ]; then "$@"; return; fi
+    echo "would run: $*" >&8
+    [ -z "${ASUSTOR_RUN_FAIL:-}" ] || [[ ! "$*" =~ $ASUSTOR_RUN_FAIL ]]
+}
 
 lookup() {                      # sets FILE MD5 URLBASE for $KV from the manifest
     local k f m
