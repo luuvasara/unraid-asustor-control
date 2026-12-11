@@ -22,5 +22,5 @@
 
 It needs the kernel drivers from the Asustor Platform Drivers plugin. Fan control stays with FanCtrl Plus: this plugin has no fan curve of its own.
 
-Experimental. Tested on the AS6706T.</Overview>
+Experimental. Supported model: the AS6706T.</Overview>
 </Plugin>

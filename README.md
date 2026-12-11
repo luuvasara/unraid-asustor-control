@@ -19,10 +19,9 @@ Asustor Platform Drivers plugin (see [Requirements](#requirements)).
 (drivers watchdog, sensors, logging of what the fan does and why); the aim is to be a compatible
 backend for FanCtrl Plus, not a second fan UI. It has no fan curve of its own.
 
-Status: experimental. Developed and tested on one Asustor AS6706T (Lockerstor 6 Gen2,
-Intel Celeron N5105, IT8625E Super I/O) under Unraid 6.12 and 7.x, currently Unraid 7.3.4
-(kernel 6.18.58-Unraid). Other models are not tested; the hardware report form exists to collect
-what other units look like.
+Status: experimental. Supported model: the Asustor AS6706T (Lockerstor 6 Gen2, Intel Celeron
+N5105, IT8625E Super I/O). Other models are not supported yet; the hardware report form exists to
+collect what other units look like.
 
 ## Companion plugins
 
@@ -53,8 +52,8 @@ Nothing is written to the fan registers: the plugin only reads hwmon, except for
 
 | Model | State |
 |---|---|
-| AS6706T (Lockerstor 6 Gen2) | tested: LCD, status LED, monitoring; the drawing and the bay labels are for this model |
-| other Lockerstor Gen2 / AS67xx / AS66xx units with an LCD and an IT86xx Super I/O | expected to work (same LCD protocol and Super I/O family), not tested |
+| AS6706T (Lockerstor 6 Gen2) | supported: LCD, status LED, monitoring; the drawing and the bay labels are for this model |
+| other Lockerstor Gen2 / AS67xx / AS66xx units with an LCD and an IT86xx Super I/O | expected to work (same LCD protocol and Super I/O family), not supported yet |
 | units without an LCD | monitoring and the log work; the LCD daemon finds no display |
 | other models | the Overview leaves the drawing and the bay labels out and says so; the rest works where the Asustor drivers do |
 
