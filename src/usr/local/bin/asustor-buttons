@@ -6,8 +6,8 @@
 # "asustor-keys". On the AS6706T that is the USB Copy button (KEY_COPY); the power button is
 # handled by ACPI as usual and never shows up here.
 #
-# One `od` child blocks on /dev/input/eventN (no polling, no CPU while idle); each press is
-# timed and mapped to an action from leds.cfg:
+# One decoder child (perl) blocks on /dev/input/eventN (no polling, no CPU while idle) and hands
+# every event on at once; each press is timed and mapped to an action from leds.cfg:
 #   copy_short=<action>   copy_long=<action>   long_press_s=3
 #   action: none | log (default) | notify | locate (blink every bay's red LED 30 s) |
 #           script (bash /boot/config/plugins/asustor-control/button-copy-<short|long>.sh)
@@ -67,7 +67,7 @@ run_action() {                 # $1 button name, $2 short|long, $3 held ms
     printf '{"device":"%s","last":"%s","ts":%s}\n' "$DEV" "$LAST" "$EPOCHSECONDS" > "$STATE.tmp" && mv "$STATE.tmp" "$STATE"
 }
 
-handle_events() {              # reads od lines (12 x u16 per struct input_event) from fd 7
+handle_events() {              # reads the decoder's lines (12 x u16 per struct input_event) from fd 7
     local -a w; local t0="" ms long_ms
     long_ms=$(( $(cfg_get long_press_s 3) * 1000 ))
     while read -r -u 7 -a w; do
@@ -108,7 +108,10 @@ fi
 echo "asustor-buttons started: $DEV, copy_short=$(cfg_get copy_short log) copy_long=$(cfg_get copy_long log)" >&2
 printf '{"device":"%s","last":"","ts":%s}\n' "$DEV" "$EPOCHSECONDS" > "$STATE"
 # The u16 decode assumes x86_64's 24-byte struct input_event (timeval 16 B, type, code, value).
-exec 7< <(exec od -An -v -tu2 -w24 "$DEV" 9>&-)
+# Every event is written the moment it is read ($| = 1). A decoder that collects its output in a buffer
+# (od into a pipe: 4096 bytes, about 14 presses) would hold a press back until many more had followed.
+exec 7< <(exec perl -e '$| = 1; open(my $f, "<", $ARGV[0]) or exit 1; binmode $f;
+    while ((sysread($f, my $b, 24) // 0) == 24) { print join(" ", unpack("v12", $b)), "\n" }' "$DEV" 9>&-)
 OD_PID=$!
 handle_events &                 # in the background so a TERM is handled at once
 HE_PID=$!

@@ -10,6 +10,7 @@ case "$HERE" in *" "*)           # the checks below are eval'd strings: run thro
 BIN=$HERE/src/usr/local/bin
 fail=0; ok() { echo "ok   $*"; }; bad() { echo "FAIL $*"; fail=1; }
 check() { if eval "$2"; then ok "$1"; else bad "$1"; fi; }
+waitfor() { local i; for i in $(seq "${2:-80}"); do eval "$1" && return 0; sleep 0.1; done; return 1; }   # $1 condition, $2 tenths of a second
 T=$(mktemp -d -p "$HERE/tests" .work.XXXXXX); trap 'rm -rf "$T"' EXIT
 KV=6.18.58-Unraid
 
@@ -175,6 +176,16 @@ check "buttons: buttons.json valid" "python3 -c 'import json,sys; json.load(open
 printf 'copy_short=shutdown\n' > "$R6"/boot/config/plugins/asustor-control/leds.cfg; : > "$A"
 ASUSTOR_SYSROOT=$R6 ASUSTOR_BUTTON_DEV=$T/events.bin ASUSTOR_ONESHOT=1 timeout 10 bash "$BIN"/asustor-buttons 2>/dev/null
 check "buttons: unknown action (e.g. 'shutdown') is ignored, not executed" "grep -q \"unknown action 'shutdown'\" $A"
+# a live event stream stays open after a press (the test above reads a file, where the end of the file hides any buffering)
+mkfifo "$T/ev"; exec 5<>"$T/ev"
+printf 'copy_short=log\n' > "$R6"/boot/config/plugins/asustor-control/leds.cfg; : > "$A"
+ASUSTOR_SYSROOT=$R6 ASUSTOR_BUTTON_DEV=$T/ev bash "$BIN"/asustor-buttons 2>"$T/btn.err" & BP=$!
+waitfor "grep -q 'asustor-buttons started' $T/btn.err"
+head -c 96 "$T/events.bin" >&5            # one press and its release, 300 ms apart
+waitfor "grep -q 'Button:' $A" 10
+check "buttons: one press on a live event stream is acted on within a second" "[ \"\$(grep -c 'Button: copy short press (300 ms)' $A)\" = 1 ]"
+kill $BP; wait $BP 2>/dev/null; exec 5>&-
+check "buttons: TERM ends the daemon and its pid file" "! kill -0 $BP 2>/dev/null && [ ! -e $R6/var/run/asustor-buttons.pid ]"
 
 # ---------------------------------------------------------------- asustor-kmods
 R7=$T/km; mkroot "$R7"; cp "$HERE"/src/usr/local/emhttp/plugins/asustor-control/kmods.manifest "$R7"/usr/local/emhttp/plugins/asustor-control/
@@ -260,7 +271,6 @@ msg = bytes([0xF0, 18, 0x27, int(sys.argv[2]), 0]) + text
 sys.exit(0 if msg + bytes([sum(msg) & 0xFF]) in open(sys.argv[1], 'rb').read() else 1)
 EOF
 }
-waitfor() { local i; for i in $(seq "${2:-80}"); do eval "$1" && return 0; sleep 0.1; done; return 1; }
 printf '[lcd]\nenabled = true\nport = /dev/ttyS1\ncycle_interval = 30\nscreens = array\n' > "$R9"/boot/config/plugins/asustor-control/lcd.ini
 serial "$R9" "$T/lcd.bytes"
 ASUSTOR_SYSROOT=$R9 "$R9"/usr/local/bin/asustor-lcd 2>"$T/lcd.err" & LCDP=$!
