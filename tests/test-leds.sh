@@ -160,6 +160,17 @@ RF=$T/ledsf; mkroot "$RF"; mkdir -p "$RF"/var/run/asustor-leds.tick/x
 t0=$(date +%s%N); ASUSTOR_SYSROOT=$RF ASUSTOR_ONESHOT=30 timeout 30 bash "$BIN"/asustor-leds 2>"$T/ledsf.err"; rc=$?; t1=$(date +%s%N)
 check "leds: timer FIFO cannot be set up -> not started (exit 1, says so), instead of 30 passes without a pause" "[ $rc -eq 1 ] && grep -q 'cannot set up .*asustor-leds.tick' $T/ledsf.err && [ ! -e $RF/var/local/emhttp/plugins/asustor-control/leds.json ]"
 echo "info leds with an unusable timer FIFO: exit $rc after $(( (t1 - t0) / 1000000 )) ms"
+# hot swap within a minute: sdd leaves bay 3 and comes back in bay 4 under the same name
+RM=$T/ledsm; mkroot "$RM"; ASM=$RM/sys/devices/pci0000:00/0000:00:1c.0/0000:01:00.0; JM=$RM/var/local/emhttp/plugins/asustor-control/leds.json
+ASUSTOR_SYSROOT=$RM ASUSTOR_MAP_S=1 bash "$BIN"/asustor-leds 2>"$T/ledsm.err" & MP=$!
+waitfor "grep -q 'asustor-leds started' $T/ledsm.err && [ -s $JM ]"
+bays() { python3 -c 'import json,sys; print(" ".join("%d=%s" % (x["bay"], x["dev"] or "-") for x in json.load(open(sys.argv[1]))["bays"]))' "$JM" 2>/dev/null; }
+check "leds: map at start 1=sdb 2=sdc 3=sdd 4=- 5=sdf 6=-" "[ \"\$(bays)\" = '1=sdb 2=sdc 3=sdd 4=- 5=sdf 6=-' ]"
+mv "$ASM/ata3/host3" "$ASM/ata4/host3"; ln -sfn "$ASM/ata4/host3/target/block/sdd" "$RM/sys/block/sdd"
+waitfor "[ \"\$(bays)\" = '1=sdb 2=sdc 3=- 4=sdd 5=sdf 6=-' ]" 120
+check "leds: a drive that moved to another bay under the same name is followed (3=- 4=sdd)" "[ \"\$(bays)\" = '1=sdb 2=sdc 3=- 4=sdd 5=sdf 6=-' ]"
+check "leds: bay 3 is now dark, the fault LED of the drive with read errors is on bay 4" "[ \"\$(cat $RM/sys/class/leds/sata3:red:disk/brightness)\" = 0 ] && [ \"\$(cat $RM/sys/class/leds/sata4:red:disk/brightness)\" = 1 ] && [ \"\$(cat $RM/sys/class/leds/sata3:green:disk/brightness)\" = 0 ]"
+kill $MP; wait $MP 2>/dev/null
 
 # ---------------------------------------------------------------- asustor-buttons
 R6=$T/btn; mkroot "$R6"

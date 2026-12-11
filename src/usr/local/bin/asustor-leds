@@ -18,11 +18,11 @@
 # Cost: the activity loop uses only bash builtins (read/printf/[[ ]], read -t on a private FIFO as
 # the sleep), so it forks nothing. It polls every 200 ms while any bay saw I/O in the last 10 s and
 # every 1 s otherwise (activity_poll_ms / idle_poll_ms); slower work (disks.ini, var.ini) runs
-# every 5 s; the bay map (a few readlink forks) is rebuilt only when the set of sd* devices changes.
+# every 5 s; the bay map (a few readlink forks) is rebuilt once a minute.
 # Never writes power:* LEDs (one of them powers the LCD/front panel).
 #
-# ASUSTOR_SYSROOT prefixes every absolute path; ASUSTOR_ONESHOT=N runs N loop passes and exits
-# (test hooks).
+# ASUSTOR_SYSROOT prefixes every absolute path; ASUSTOR_ONESHOT=N runs N loop passes and exits;
+# ASUSTOR_MAP_S replaces the 60 s between bay map rebuilds (test hooks).
 
 R="${ASUSTOR_SYSROOT:-}"
 LEDS="$R/sys/class/leds"
@@ -265,15 +265,15 @@ done
 map_bays; load_triggers
 m=""; for (( b = 1; b <= NBAYS; b++ )); do m="$m $b=${BAY_DEV[$b]:--}"; done
 echo "asustor-leds started: poll ${POLL_MS} ms, bays:$m" >&2
-DEVS=("$R"/sys/block/sd*); LAST_DEVS="${DEVS[*]}"
-pass=0; slow_cycle; NEXT_SLOW=$(( SECONDS + 5 )); NEXT_MAP=$(( SECONDS + 60 ))
+MAP_S=${ASUSTOR_MAP_S:-60}
+pass=0; slow_cycle; NEXT_SLOW=$(( SECONDS + 5 )); NEXT_MAP=$(( SECONDS + MAP_S ))
 while :; do
     activity_pass $pass
     pass=$(( pass + 1 ))
     if (( SECONDS >= NEXT_SLOW )); then
-        if (( SECONDS >= NEXT_MAP )); then   # hot swap: re-map only if the set of sd* devices changed
-            DEVS=("$R"/sys/block/sd*); [ "${DEVS[*]}" != "$LAST_DEVS" ] && { map_bays; LAST_DEVS="${DEVS[*]}"; }
-            load_triggers; NEXT_MAP=$(( SECONDS + 60 ))
+        if (( SECONDS >= NEXT_MAP )); then   # hot swap: a drive can come back in another bay under the same sd name,
+            map_bays                         # so the map is built again, not compared by names
+            load_triggers; NEXT_MAP=$(( SECONDS + MAP_S ))
         fi
         slow_cycle; NEXT_SLOW=$(( SECONDS + 5 ))
     fi
