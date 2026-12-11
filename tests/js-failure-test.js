@@ -15,7 +15,7 @@ const bad = (m) => { console.log('FAIL ' + m); fail = 1; };
 // a failure nobody handles is the defect itself: report it, then let the checks show where nothing was said
 process.on('unhandledRejection', (x) => bad('a failed request was not handled (' + JSON.stringify(x) + ')'));
 
-function makeEnv(answer) {   // answer(action, data) -> {reject: jqXHR} | {resolve: value}
+function makeEnv(answer, ticked) {   // answer(action, data) -> {reject: jqXHR} | {resolve: value}; ticked === false: no checkbox is ticked
   const el = {};   // selector -> {text, classes:Set, shown}
   const get = (sel) => (el[sel] = el[sel] || {text: '', classes: new Set(), shown: false});
   const posts = [];
@@ -28,7 +28,7 @@ function makeEnv(answer) {   // answer(action, data) -> {reject: jqXHR} | {resol
       addClass(c) { c.split(/\s+/).forEach((x) => o.classes.add(x)); return me; },
       removeClass(c) { c.split(/\s+/).forEach((x) => o.classes.delete(x)); return me; },
       toggle(v) { o.shown = !!v; return me; }, show() { o.shown = true; return me; }, hide() { o.shown = false; return me; },
-      val() { return ''; }, prop() { return me; }, is() { return true; }, data() { return false; }, css() { return me; },
+      val() { return ''; }, prop() { return me; }, is() { return ticked !== false; }, data() { return false; }, css() { return me; },
       each() { return me; }, on() { return me; }, append() { return me; }, children() { return {length: 1}; },
     };
     return me;
@@ -92,6 +92,14 @@ const tick = () => new Promise((r) => setTimeout(r, 20));
   vm.runInContext("doAction('ledOn')", env.ctx); await tick();
   vm.runInContext("doAction('ledOn')", env.ctx); await tick();
   env.el('#ac-action-result').text === '' && !env.el('#ac-action-result').classes.has('ac-hot') ? ok('a new click clears the earlier failure') : bad('stale failure: ' + env.el('#ac-action-result').text);
+  // LCD tab, Apply with no screen ticked: nothing is sent (an empty list would be saved and come back as the defaults)
+  env = makeEnv(() => ({resolve: {status: 'ok'}}), false);
+  vm.runInContext('saveLcdConfig()', env.ctx); await tick();
+  env.posts.length === 0 && env.el('#ac-lcd-result').text === 'Choose at least one screen.' && env.el('#ac-lcd-result').classes.has('ac-hot') && env.timers.length === 0
+    ? ok('no screen ticked: nothing sent, said so next to the button') : bad('no screen ticked: sent ' + JSON.stringify(env.posts) + ', text ' + JSON.stringify(env.el('#ac-lcd-result').text));
+  env = makeEnv(() => ({resolve: {status: 'ok'}}));
+  vm.runInContext('saveLcdConfig()', env.ctx); await tick();
+  env.posts.join() === 'saveLcdConfig,restartLcd' && env.el('#ac-lcd-result').text === '' ? ok('screens ticked: saved and restarted as before') : bad('screens ticked: sent ' + JSON.stringify(env.posts) + ', text ' + JSON.stringify(env.el('#ac-lcd-result').text));
   console.log(fail ? 'js-failure: FAILED' : 'js-failure: ALL PASSED');
   process.exit(fail);
 })();

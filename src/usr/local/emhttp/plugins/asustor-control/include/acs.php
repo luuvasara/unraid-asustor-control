@@ -21,6 +21,13 @@ function acs_daemon_running(string $pidfile, string $bin): bool {
   return @file_get_contents("/proc/$pid/cmdline") === "/bin/bash\0$bin\0";
 }
 
+/* The screens chosen on the LCD tab, cleaned (letters, digits, commas). null when nothing is left: an empty list must not
+ * be saved, because the LCD daemon reads an empty value as "all default screens". */
+function acs_lcd_screens(string $posted): ?string {
+  $s = implode(',', array_filter(explode(',', preg_replace('/[^a-zA-Z0-9,]/', '', $posted)), 'strlen'));
+  return $s === '' ? null : $s;
+}
+
 /* the plugin's cfg, whitelisted */
 function acs_cfg(): array {
   $c = @parse_ini_file(acs_cfgdir() . '/' . ACS . '.cfg') ?: [];

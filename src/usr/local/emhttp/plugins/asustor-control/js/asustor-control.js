@@ -260,6 +260,8 @@ function saveLcdConfig() {
         screens: screens.join(','),
     };
     clearResult('#ac-lcd-result');
+    // nothing ticked: saved as an empty list it would come back as the default screens, so it is not sent
+    if (!screens.length) { $('#ac-lcd-result').addClass('ac-hot').text('Choose at least one screen.'); return; }
     post('saveLcdConfig', data, '#ac-lcd-result').then(function() {
         post('restartLcd', null, '#ac-lcd-result').then(function() {
             setTimeout(refreshAll, 2000);

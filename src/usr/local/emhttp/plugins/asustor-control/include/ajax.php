@@ -240,6 +240,8 @@ switch ($action) {
         break;
 
     case 'saveLcdConfig':
+        require_once __DIR__ . '/acs.php';
+        if (isset($_POST['screens']) && acs_lcd_screens((string)$_POST['screens']) === null) { echo json_encode(['error' => 'choose at least one screen']); break; }
         $keys = ['enabled', 'port', 'cycle_interval', 'screens'];
         $ini = "[lcd]\n";
         foreach ($keys as $k) {
@@ -252,7 +254,7 @@ switch ($action) {
                 } elseif ($k === 'port') {
                     $val = preg_replace('/[^a-zA-Z0-9\/]/', '', $val);
                 } elseif ($k === 'screens') {
-                    $val = preg_replace('/[^a-zA-Z0-9,]/', '', $val);
+                    $val = acs_lcd_screens((string)$val);
                 }
                 $ini .= "$k = $val\n";
             }

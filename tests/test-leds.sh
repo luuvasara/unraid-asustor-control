@@ -377,6 +377,10 @@ if command -v php >/dev/null; then
     check "page: another process's number, an empty pid file, 0, no file -> not running" \
       "! running $T/other.pid $R9/usr/local/bin/asustor-leds && ! running $T/empty.pid $R9/usr/local/bin/asustor-leds && ! running $T/zero.pid $R9/usr/local/bin/asustor-leds && ! running $T/none.pid $R9/usr/local/bin/asustor-leds"
     grep -q 'posix_kill' "$HERE"/src/usr/local/emhttp/plugins/asustor-control/include/ajax.php && bad "page: ajax.php still asks only whether the number is alive" || ok "page: every running answer of ajax.php goes through the daemon check"
+    screens() { php -r 'require $argv[1]; $r = acs_lcd_screens($argv[2]); echo $r === null ? "refused" : $r;' "$PC/include/acs.php" "$1"; }
+    check "page: an empty LCD screen list is refused, a list is kept (stray characters and empty items dropped)" \
+      "[ \"\$(screens '')\" = refused ] && [ \"\$(screens ' ,; ')\" = refused ] && [ \"\$(screens 'hostname,ip')\" = hostname,ip ] && [ \"\$(screens 'hostname,,ip;x')\" = hostname,ipx ]"
+    grep -qF "acs_lcd_screens((string)\$_POST['screens']) === null) { echo json_encode(['error'" "$HERE"/src/usr/local/emhttp/plugins/asustor-control/include/ajax.php && ok "page: saveLcdConfig answers an error for an empty screen list before it writes" || bad "page: saveLcdConfig does not refuse an empty screen list"
 fi
 # a thread id is a number from the same space: the buttons pid file names a thread of another process
 python3 -I -c 'import threading, time, sys
