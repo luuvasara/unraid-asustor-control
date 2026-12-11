@@ -205,6 +205,25 @@ if out=$(bash "$HERE/tests/history-test.sh" 2>&1); then ok "history: fan at 0 an
 # the report says when its collector failed or timed out
 if out=$(bash "$HERE/tests/report-status-test.sh" 2>&1); then ok "report: collector exit status, $(grep -c '^ok' <<<"$out") checks"; else bad "report collector exit status:"; grep -v '^ok' <<<"$out"; fi
 bash -n "$HERE"/src/usr/local/emhttp/plugins/$NAME/scripts/ac-report && ok "bash -n ac-report" || bad "bash -n ac-report"
+# the issue form and the page agree on where a downloaded report goes: a text box with "render" takes no attachments, so
+# the form has an upload field and the page's note names it by its label
+if python3 -I - "$HERE/.github/ISSUE_TEMPLATE/hardware-report.yml" "$HERE/src/usr/local/emhttp/plugins/$NAME/js/ac-report.js" <<'PY'
+import re, sys
+form = open(sys.argv[1]).read(); js = open(sys.argv[2]).read()
+els = re.split(r"(?m)^  - type: ", form)[1:]
+key = lambda e, k: (re.search(r"(?m)^ +%s: (.*)$" % k, e) or [None, ""])[1].strip().strip('"')
+ups = [e for e in els if e.startswith("upload")]
+assert len(ups) == 1 and ".txt" in key(ups[0], "accept"), "the form has no upload field that takes .txt"
+label = key(ups[0], "label"); assert label, "upload field without label"
+for e in els:
+    if e.startswith("textarea") and key(e, "render"):
+        d = key(e, "description")
+        assert not re.search(r"attach[^.]*\bhere\b", d), "a text box with render asks for an attachment: " + d
+        assert '"%s"' % label in d, "the report box does not point to the upload field: " + d
+note = re.search(r"var note = (.*);", js)[1]
+assert '"%s"' % label in note and "drag it into this box" not in note, "the page's note does not name the upload field: " + note
+PY
+then ok "issue form: a downloaded report goes into the upload field, form and page say the same"; else bad "issue form and page note disagree on where the report file goes"; fi
 # the collector is read-only: no drive command, no write
 if grep -v '^#' "$HERE"/src/usr/local/emhttp/plugins/$NAME/scripts/ac-report | grep -nE '\b(smartctl|hdparm|sg_[a-z]+|dd|setpci|tee|mknod)\b|>>? *"?[$/]' | grep -v '/dev/null'; then bad "ac-report: a command that could touch a device or write"; else ok "ac-report: no device command, no write"; fi
 # the page pieces: tabs in the sibling order, the Main page labels, the AS6706T profile from the kit

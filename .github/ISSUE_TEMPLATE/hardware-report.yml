@@ -26,7 +26,15 @@ body:
     id: body
     attributes:
       label: Hardware report
-      description: Filled in by the plugin. If the report was too long for a link, attach the downloaded asustor-control-report-*.txt here instead. Add the last lines of /var/log/asustor-lcd.log if the LCD is the problem.
+      description: Filled in by the plugin. If the report was too long for a link, this box holds a note and the downloaded asustor-control-report-*.txt goes into "Report file" below. Add the last lines of /var/log/asustor-lcd.log if the LCD is the problem.
       render: text
     validations:
       required: true
+  - type: upload
+    id: report-file
+    attributes:
+      label: Report file
+      description: Only when the report was too long for a link. Drop the downloaded asustor-control-report-*.txt here.
+    validations:
+      required: false
+      accept: ".txt"
