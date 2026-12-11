@@ -49,8 +49,10 @@ for theme in black white gray azure; do
 done
 port=$(cat "$W/port-black"); E=http://127.0.0.1:$port/plugins/$NAME
 [ "$(curl -s -o /dev/null -w '%{http_code}' "$E/include/history.php")" = 405 ] && [ "$(curl -s -o /dev/null -w '%{http_code}' "$E/include/report.php")" = 405 ] && ok "endpoints: GET refused" || bad "GET"
+# the chart file ends when the fixture was written; the renders above take a while, so the hour holds as many samples fewer
+# as have passed since (a fixed 119 to 121 failed whenever the renders took over a minute)
 H=$(curl -s -d action=history -d range=3600 "$E/include/history.php")
-php -r '$j = json_decode($argv[1], true); exit($j["ok"] && count($j["t"]) >= 119 && count($j["t"]) <= 121 && max($j["drv"]) === 57 && $j["warn"] === 45 && max($j["pwm"]) > 52 ? 0 : 1);' "$H" && ok "history endpoint: 1 h of 30 s samples, the ramp, Unraid's warning line" || bad "history: $(head -c 300 <<<"$H")"
+php -r '$j = json_decode($argv[1], true); exit($j["ok"] && ($n = count($j["t"])) > 0 && ($late = intdiv($j["now"] - end($j["t"]), 30)) < 40 && $n >= 119 - $late && $n <= 121 - $late && max($j["drv"]) === 57 && $j["warn"] === 45 && max($j["pwm"]) > 52 ? 0 : 1);' "$H" && ok "history endpoint: 1 h of 30 s samples, the ramp, Unraid's warning line" || bad "history: $(head -c 300 <<<"$H")"
 Rj=$(curl -s -d action=collect "$E/include/report.php")
 php -r '$j = json_decode($argv[1], true); $t = $j["text"] ?? ""; exit($j["ok"] && strpos($t, "### plugin view (asustor-control)") !== false && strpos($t, "bay Bay 3: sdd") !== false && strpos($t, "other drive nvme1n1") !== false && strpos($t, "nas-example") === false && !preg_match("/AS6\\d\\d[0-9a-f]{5}/", $t) && $j["model"] === "Asustor AS6706T" ? 0 : 1);' "$Rj" && ok "report endpoint: collected, plugin view, no hostname or serial" || bad "report: $(head -c 400 <<<"$Rj")"
 curl -s -d action=bays "$E/kit/enclosures.php" | grep -q '"sdd":{"bay":"Bay 3","unit":"Asustor AS6706T"' && ok "Main page labels endpoint" || bad "bays endpoint"
