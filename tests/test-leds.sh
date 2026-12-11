@@ -437,6 +437,8 @@ addon 'leds_gpio gpio_keys_polled' 'kmods="yes"'
 check "rc start: kmods=\"yes\" (quotes written by hand) is enabled, as the driver check reads it" asked
 out=$(ASUSTOR_SYSROOT=$R9 ASUSTOR_KVER=$KV bash "$BIN"/asustor-drivercheck; cat "$R9"/var/local/emhttp/plugins/asustor-control/drivers.json)
 check "drivercheck reads the same line as enabled (add-on enabled but not loaded)" "grep -q 'add-on' <<<\"\$out\""
+addon 'leds_gpio gpio_keys_polled' $'kmods=yes\r'
+check "rc start: kmods=yes in a leds.cfg with Windows line ends is enabled, as it always was" asked
 addon 'leds_gpio gpio_keys_polled' 'kmods=yesterday'
 check "rc start: kmods=yesterday is not enabled" "! asked"
 addon 'leds_gpio gpio_keys_polled' 'kmods=no'

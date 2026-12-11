@@ -146,7 +146,7 @@ start_simple() {               # $1 bin, $2 pidfile, $3 name: daemons that exit 
 cfg_get() {                    # $1 key, $2 default: leds.cfg, read the way the daemons and the driver check read it
     local k v
     [ -f "$LEDCFG" ] && while IFS='=' read -r k v; do
-        [ "$k" = "$1" ] && { v=${v%%#*}; v=${v//\"/}; echo "${v// /}"; return; }
+        [ "$k" = "$1" ] && { v=${v%%#*}; v=${v//\"/}; v=${v//$'\r'/}; echo "${v// /}"; return; }
     done < "$LEDCFG"
     echo "$2"
 }
