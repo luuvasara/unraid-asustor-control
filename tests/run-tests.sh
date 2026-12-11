@@ -115,6 +115,16 @@ SR=$W/sr18; mksr "$SR"; mkexcl "$SR" cache yes cache; L=$SR/mnt/cache/appdata/as
 ! flush "$SR" && [ "$(cat "$W/victim18")" = victim ] && ok "hwmon: exclusive share, planted symlink day file is still not followed" || bad "hwmon: exclusive share followed a symlinked day file"
 SR=$W/sr19; mksr "$SR"; mkexcl "$SR" cache yes cache; mv "$SR/mnt/cache" "$W/realpool19"; ln -s "$W/realpool19" "$SR/mnt/cache"
 ! flush "$SR" && [ -z "$(ls -A "$W/realpool19/appdata")" ] && ok "hwmon: exclusive share whose /mnt/<pool> is itself a symlink is refused" || bad "hwmon: followed a symlinked /mnt/<pool>"
+# a FIFO under the day file's name: refused at once (the open used to wait for a reader, with the daemon's lock held)
+SR=$W/sr20; mksr "$SR"; L=$SR/mnt/user/appdata/asustor-control/hwlog; mkdir -p "$L"; mkfifo "$L/hwlog-$TODAY.csv"
+rc20=0; ASUSTOR_SYSROOT=$SR ASUSTOR_TEST_FN=flush_buffer timeout 10 bash "$HWMON" 2>/dev/null || rc20=$?
+[ $rc20 -ne 0 ] && [ $rc20 -ne 124 ] && grep -q 'WARNING: .*hwlog-'"$TODAY"'.csv is a symlink, is not a regular file or cannot be opened' "$SR/var/local/emhttp/plugins/asustor-control/action.log" && [ -n "$(BUF "$SR")" ] \
+  && ok "hwmon: a FIFO as day file is refused at once (warned, rows kept buffered)" || bad "hwmon: FIFO as day file: exit $rc20 (124 = the flush hung)"
+SR=$W/sr20r; mksr "$SR"; L=$SR/mnt/user/appdata/asustor-control/hwlog; mkdir -p "$L"; mkfifo "$L/hwlog-$TODAY.csv"; exec 5<>"$L/hwlog-$TODAY.csv"
+rc20=0; ASUSTOR_SYSROOT=$SR ASUSTOR_TEST_FN=flush_buffer timeout 10 bash "$HWMON" 2>/dev/null || rc20=$?
+got20=""; read -r -t 0.5 -u 5 got20 || true; exec 5>&-
+[ $rc20 -ne 0 ] && [ $rc20 -ne 124 ] && [ -z "$got20" ] && [ -n "$(BUF "$SR")" ] \
+  && ok "hwmon: a FIFO with a reader as day file gets no rows (rows kept buffered)" || bad "hwmon: FIFO with a reader as day file: exit $rc20, it received '${got20:0:40}'"
 prune() { local rc=0; ASUSTOR_SYSROOT=$1 ASUSTOR_TEST_FN=prune_logdir bash "$HWMON" 2>/dev/null || rc=$?; return $rc; }
 SR=$W/sr9; mksr "$SR"; L=$SR/mnt/user/appdata/asustor-control/hwlog; mkdir -p "$L"
 for f in hwlog-2020-01-01.csv pwm-events-2020-01-01.log notours-2020-01-01.csv hwlog-$TODAY.csv; do echo x >"$L/$f"; done
