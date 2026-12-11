@@ -459,4 +459,11 @@ sed -i 's/^enabled = true/enabled = false/' "$R9"/boot/config/plugins/asustor-co
 out=$(ASUSTOR_KVER=$KV ASUSTOR_RUN_FAIL='modprobe gpio_keys_polled' rcx start; echo "exit $?"); rcx stop >/dev/null
 check "rc start: the add-on does not load -> the log line names it, exit 1" "grep -q '\] Services started, except: kmods\$' $ALOG && grep -q 'kmods: Not loaded on kernel' $ALOG && grep -qx 'exit 1' <<<\"\$out\""
 
+# ---------------------------------------------------------------- rc start: only a start that has ended is waited for
+# a pgrep that finds nothing (stand-in) while the hardware monitor is alive: rc comes back and says so, it does not wait for the daemon to end
+mkdir -p "$T/nopgrep"; printf '#!/bin/bash\nexit 1\n' > "$T/nopgrep/pgrep"; chmod 755 "$T/nopgrep/pgrep"; kcfg 'kmods=no'
+PATH=$T/nopgrep:$PATH ASUSTOR_SYSROOT=$R9 timeout 20 setsid -w bash "$RC" start > "$T/nopgrep.out" 2>&1; rc=$?
+check "rc start: a daemon that is alive but not found by pgrep does not hold rc up (exit 1 and the error line, as before)" "[ $rc -eq 1 ] && grep -q 'ERROR: asustor-hwmon exited right after start' $T/nopgrep.out && [ -n \"\$(real hwmon)\" ]"
+rcx stop >/dev/null
+
 [ $fail -eq 0 ] && echo "test-leds: all passed" || { echo "test-leds: FAILED"; exit 1; }
