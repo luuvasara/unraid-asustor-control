@@ -39,7 +39,7 @@ WINDOW_SNAPS=6                    # 6 x 10 s = the controller's 60 s poll period
 PROC="$R/proc"
 LOGDIR="$R/mnt/user/appdata/asustor-control/hwlog"
 DISKS_INI="$R/var/local/emhttp/disks.ini"
-FCP_GLOB="$R/var/tmp/fanctrlplus/temp_*"
+FCP_GLOB="$R/var/tmp/fanctrlplus2/temp_* $R/var/tmp/fanctrlplus/temp_*"   # FanCtrl Plus 2 first, then 1 (two patterns, split on purpose)
 HWMON_GLOB="$R/sys/class/hwmon/hwmon*"
 CPU_GLOB="$R/sys/devices/system/cpu/cpu[0-9]*"
 
@@ -118,9 +118,20 @@ read_fcp() {                   # sets FCP_TEMP and FCP_SRC from FanCtrl Plus' st
     for f in $FCP_GLOB; do
         [ -f "$f" ] || continue
         line=$(cat "$f" 2>/dev/null)
-        [[ "$line" =~ ^([0-9*]+)[[:space:]]*\(?([A-Za-z]*)\)? ]] && { FCP_TEMP=${BASH_REMATCH[1]}; FCP_SRC=${BASH_REMATCH[2]}; }
+        parse_fcp_line "$line"
         return
     done
+}
+
+# One state-file line: "<temp> (<label>)". FanCtrl Plus 2 (andrebrait/fanctrlplus, fanctrlplus2_loop.sh) writes the labels
+# CPU, Aux, Idle, Disk, "Disk: <group name>" and "Disk: Group <n>" (history_source_label in disk_group_control.sh); a group
+# name may hold spaces and digits, so the whole text inside the parentheses is the label. FanCtrl Plus 1 wrote "51 (CPU)".
+# Commas become spaces: FCP_SRC goes into a CSV row.
+parse_fcp_line() {
+    FCP_TEMP=""; FCP_SRC=""
+    if [[ "$1" =~ ^([0-9*]+)[[:space:]]*\((.*)\)[[:space:]]*$ ]] || [[ "$1" =~ ^([0-9*]+)[[:space:]]*([A-Za-z]*)[[:space:]]*$ ]]; then
+        FCP_TEMP=${BASH_REMATCH[1]}; FCP_SRC=${BASH_REMATCH[2]//,/ }
+    fi
 }
 
 read_nvme() {                  # "nvme0=40;nvme1=44"
@@ -284,6 +295,9 @@ log_pwm_change() {             # $1 = old pwm, $2 = new pwm
     case "$FCP_SRC" in
         CPU)  why="FanCtrl Plus: CPU ${FCP_TEMP}°C (pkg ${PKG_C:-?}°C, core max ${CORE_MAX_C:-?}°C)" ;;
         Disk) drive=$(hottest_drive "$DISKS" "$NVME_STR"); why="FanCtrl Plus: disk ${FCP_TEMP}°C (hottest ${drive:-?})" ;;
+        Disk:*) drive=$(hottest_drive "$DISKS" "$NVME_STR"); why="FanCtrl Plus: disk ${FCP_TEMP}°C, ${FCP_SRC#Disk: } (hottest ${drive:-?})" ;;
+        Aux)  why="FanCtrl Plus: auxiliary sensor ${FCP_TEMP}°C" ;;
+        Idle) why="FanCtrl Plus: idle speed (${FCP_TEMP}°C)" ;;
         *)    why="FanCtrl Plus: ${FCP_TEMP:-?}°C ${FCP_SRC:-unknown source}" ;;
     esac
     who=$(attribute_change)

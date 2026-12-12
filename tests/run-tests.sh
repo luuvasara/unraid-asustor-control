@@ -201,6 +201,7 @@ if command -v node >/dev/null; then for f in "$HERE"/src/usr/local/emhttp/plugin
 # a failed request is shown next to the control that sent it, and no success step runs for it
 if command -v node >/dev/null; then if out=$(node "$HERE/tests/js-failure-test.js" 2>&1); then ok "js failure handling: $(grep -c '^ok' <<<"$out") checks"; else bad "js failure handling:"; grep -v '^ok' <<<"$out"; fi; fi
 # the History tab tells a stopped fan from a missing reading, and still reads the rows of older versions
+if out=$(bash "$HERE/tests/fcp-source-test.sh" 2>&1); then ok "hardware log: FanCtrl Plus source, $(grep -c '^ok' <<<"$out") checks"; else bad "FanCtrl Plus source:"; grep -v '^ok' <<<"$out"; fi
 if out=$(bash "$HERE/tests/history-test.sh" 2>&1); then ok "history: fan at 0 and no reading, $(grep -c '^ok' <<<"$out") checks"; else bad "history endpoint:"; grep -v '^ok' <<<"$out"; fi
 # the report says when its collector failed or timed out
 if out=$(bash "$HERE/tests/report-status-test.sh" 2>&1); then ok "report: collector exit status, $(grep -c '^ok' <<<"$out") checks"; else bad "report collector exit status:"; grep -v '^ok' <<<"$out"; fi
