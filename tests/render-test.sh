@@ -45,7 +45,7 @@ for theme in black white gray azure; do
   grep -q 'id="ac-history"' "$D" && grep -q 'class="uplot' "$D" && grep -q 'Hottest drive (°C)' "$D" && ok "$theme: History: graphs and table" || bad "$theme: history"
   grep -q 'ASMedia ASM1166' "$D" && grep -q 'port 1 (ata1)' "$D" && grep -q 'The CPU has no idle states' "$D" && grep -q 'Phoenix Technologies Ltd. V9.99' "$D" && ok "$theme: Hardware: controller, ports, known issues, BIOS" || bad "$theme: hardware"
   grep -q 'Report unsupported hardware' "$D" && grep -q "$VER" "$D" && grep -q 'Asustor Control is by the Asustor Control project' "$D" && grep -q 'General Public License' "$D" && ok "$theme: Report and About" || bad "$theme: report/about"
-  if grep -E "PHP (Warning|Fatal|Parse|Notice|Deprecated)" "$web.log" | head -5; then bad "$theme: PHP errors"; fi
+  if grep -m 5 -E "PHP (Warning|Fatal|Parse|Notice|Deprecated)" "$web.log"; then bad "$theme: PHP errors"; fi
 done
 port=$(cat "$W/port-black"); E=http://127.0.0.1:$port/plugins/$NAME
 [ "$(curl -s -o /dev/null -w '%{http_code}' "$E/include/history.php")" = 405 ] && [ "$(curl -s -o /dev/null -w '%{http_code}' "$E/include/report.php")" = 405 ] && ok "endpoints: GET refused" || bad "GET"
@@ -68,7 +68,7 @@ dom "http://127.0.0.1:$port/?tab=1" "$W/dom-other.html"; D=$W/dom-other.html
 snap "http://127.0.0.1:$port/?tab=1" "$OUT/$NAME-overview-other-black.png"
 ! grep -q 'class="enc-bay ' "$D" && grep -q 'This server is not an Asustor AS6706T' "$D" && grep -q 'Checked on an AS6706T only' "$D" && grep -q 'not an AS6706T, or its SATA controller is not seen' "$D" && ok "another board: no drawing, said so; Hardware says so too" || bad "another board"
 [ "$(curl -s -d action=bays "http://127.0.0.1:$port/plugins/$NAME/kit/enclosures.php")" = '{"ok":true,"bays":{}}' ] && ok "another board: no Main page labels" || bad "another board: labels"
-if grep -E "PHP (Warning|Fatal|Parse|Notice|Deprecated)" "$web.log" | head -5; then bad "another board: PHP errors"; fi
+if grep -m 5 -E "PHP (Warning|Fatal|Parse|Notice|Deprecated)" "$web.log"; then bad "another board: PHP errors"; fi
 render_cleanup
 # the controller's capability word cannot be read (no ahci_host_caps): the Hardware tab says so instead of "offered" and
 # "supported"; with the word readable the sentence is the one it always was
@@ -81,7 +81,7 @@ port=$(free_port); start_harness "$web" "$port" black "$TABS"
 dom "http://127.0.0.1:$port/?tab=5" "$W/dom-nocaps.html"; D=$W/dom-nocaps.html
 snap "http://127.0.0.1:$port/?tab=5" "$OUT/$NAME-hardware-nocaps-black.png"
 grep -q 'ASMedia ASM1166' "$D" && grep -q 'AHCI capabilities: not readable on this server' "$D" && ! grep -q 'enclosure management offered' "$D" && ! grep -q 'port multipliers supported' "$D" && ok "Hardware: unreadable AHCI capabilities are shown as not known" || bad "Hardware without ahci_host_caps: $(grep -o 'AHCI capabilities[^<]*' "$D" | head -c 200)"
-if grep -E "PHP (Warning|Fatal|Parse|Notice|Deprecated)" "$web.log" | head -5; then bad "no capability word: PHP errors"; fi
+if grep -m 5 -E "PHP (Warning|Fatal|Parse|Notice|Deprecated)" "$web.log"; then bad "no capability word: PHP errors"; fi
 render_cleanup
 # a failing endpoint (every request answers HTTP 500), with Unraid's jQuery in Chrome: each live part of the page says what
 # failed instead of keeping "Loading..." (before 2026.12.12a no request had a failure handler)
