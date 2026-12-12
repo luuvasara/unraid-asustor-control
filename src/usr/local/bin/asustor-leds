@@ -250,11 +250,19 @@ if [ -z "${ASUSTOR_ONESHOT:-}" ]; then
     trap '[ "$(cat "$PIDFILE" 2>/dev/null)" = "$$" ] && rm -f "$PIDFILE"' EXIT   # no exit path leaves the pid file behind
 fi
 [ -p "$FIFO" ] || { rm -f "$FIFO"; mkfifo -m 600 "$FIFO"; }
-exec 8<>"$FIFO"                # read -t on this never gets data: a fork-free sleep
+exec 8<>"$FIFO"                # read -t on this is the loop's sleep without a fork; only on_term writes to it
 # Without the FIFO every read returns at once: the loop would run without a pause, a full CPU core.
 [ -p "/proc/$$/fd/8" ] || { echo "asustor-leds: cannot set up $FIFO (the loop's timer); not started" >&2; exit 1; }
 
+# TERM and INT only leave a note and end the loop's wait; the loop then does the clean-up (leave). Done from the
+# handler, the clean-up ran inside the loop's timed read, and when that read's time ran out while the pid file was
+# being read, bash went back to the loop and dropped the rest: the daemon stayed, with its pid file.
+TERM_SEEN=""
 on_term() {
+    TERM_SEEN=1
+    echo >&8                   # the read in the loop returns at once
+}
+leave() {
     restore_leds
     [ "$(cat "$PIDFILE" 2>/dev/null)" = "$$" ] && rm -f "$PIDFILE"
     exit 0
@@ -273,6 +281,7 @@ echo "asustor-leds started: poll ${POLL_MS} ms, bays:$m" >&2
 MAP_S=${ASUSTOR_MAP_S:-60}
 pass=0; slow_cycle; NEXT_SLOW=$(( SECONDS + 5 )); NEXT_MAP=$(( SECONDS + MAP_S ))
 while :; do
+    [ -n "$TERM_SEEN" ] && leave
     activity_pass $pass
     pass=$(( pass + 1 ))
     if (( SECONDS >= NEXT_SLOW )); then

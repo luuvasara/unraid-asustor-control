@@ -172,6 +172,23 @@ check "leds: timer FIFO cannot be set up -> not started (exit 1, says so), inste
 ASUSTOR_SYSROOT=$RF timeout 20 bash "$BIN"/asustor-leds 2>>"$T/ledsf.err"; rc=$?      # as a daemon (not the test mode above): it writes a pid file first
 check "leds: started as a daemon with that FIFO: exit 1, and that early exit leaves no pid file behind" "[ $rc -eq 1 ] && [ ! -e $RF/var/run/asustor-leds.pid ]"
 echo "info leds with an unusable timer FIFO: exit $rc after $(( (t1 - t0) / 1000000 )) ms"
+# TERM while the clean-up takes longer than the loop's wait. The clean-up ran inside the loop's timed read; when that
+# read's time ran out while the clean-up was reading the pid file, bash went back to the loop and dropped the rest:
+# the daemon stayed (until rc's KILL ten seconds later) and so did its pid file. That happened now and then; a cat
+# that takes 1.5 s makes every TERM such a one.
+RS=$T/ledss; mkroot "$RS"; mkdir -p "$T/slowbin"; printf '#!/bin/bash\nsleep 1.5\nexec %s "$@"\n' "$(command -v cat)" > "$T/slowbin/cat"; chmod +x "$T/slowbin/cat"
+ASUSTOR_SYSROOT=$RS PATH="$T/slowbin:$PATH" bash "$BIN"/asustor-leds 2>"$T/ledss.err" & SP=$!
+waitfor "grep -q 'asustor-leds started' $T/ledss.err"; sleep 1.3
+kill $SP; waitfor "! kill -0 $SP 2>/dev/null" 100
+check "leds: TERM ends the daemon also when its clean-up outlasts the loop's wait (ended, pid file gone, status LED steady on)" "! kill -0 $SP 2>/dev/null && [ ! -e $RS/var/run/asustor-leds.pid ] && [ \"\$(cat $RS/sys/class/leds/green:status/brightness)\" = 1 ]"
+kill -9 $SP 2>/dev/null; wait $SP 2>/dev/null
+# and TERM is acted on at once, not when the loop's wait is over (5 s here)
+echo "idle_poll_ms=5000" > "$RS"/boot/config/plugins/asustor-control/leds.cfg
+ASUSTOR_SYSROOT=$RS bash "$BIN"/asustor-leds 2>"$T/ledss2.err" & SP=$!
+waitfor "grep -q 'asustor-leds started' $T/ledss2.err"; sleep 1
+t0=$(date +%s%N); kill $SP; waitfor "! kill -0 $SP 2>/dev/null" 100; t1=$(date +%s%N)
+check "leds: TERM is acted on at once, not at the end of the loop's wait (5 s here): ended within 2 s, pid file gone" "! kill -0 $SP 2>/dev/null && [ $(( (t1 - t0) / 1000000 )) -lt 2000 ] && [ ! -e $RS/var/run/asustor-leds.pid ]"
+kill -9 $SP 2>/dev/null; wait $SP 2>/dev/null
 # hot swap within a minute: sdd leaves bay 3 and comes back in bay 4 under the same name
 RM=$T/ledsm; mkroot "$RM"; ASM=$RM/sys/devices/pci0000:00/0000:00:1c.0/0000:01:00.0; JM=$RM/var/local/emhttp/plugins/asustor-control/leds.json
 ASUSTOR_SYSROOT=$RM ASUSTOR_MAP_S=1 bash "$BIN"/asustor-leds 2>"$T/ledsm.err" & MP=$!
