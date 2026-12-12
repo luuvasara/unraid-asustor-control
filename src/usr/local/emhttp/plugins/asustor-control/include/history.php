@@ -1,7 +1,7 @@
 <?php
 /* history.php - the History tab's data. POST only (Unraid's prologue checks the token; a GET gets 405). READ-ONLY: reads the
  * chart file asustor-hwmon keeps in RAM (/var/local/emhttp/plugins/asustor-control/hwmon-history.csv, one line every 30 s,
- * "ts,pwm,cpu,drive,rpm,2", the last 12 hours; rows without the sixth field are from versions before 2026.12.11b, which
+ * "ts,pwm,cpu,drive,rpm,2", the last 12 hours; rows without the sixth field are from versions before 2026.12.12a, which
  * wrote 0 where there was no reading). action=history&range=3600|21600|43200 ->
  * {"ok":true,"now":epoch,"range":s,"t":[...],"cpu":[...],"drv":[...],"pwm":[percent,...],"rpm":[...],"warn":45,"crit":55} */
 if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') { http_response_code(405); header('Allow: POST'); exit; }

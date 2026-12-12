@@ -84,7 +84,7 @@ grep -q 'ASMedia ASM1166' "$D" && grep -q 'AHCI capabilities: not readable on th
 if grep -E "PHP (Warning|Fatal|Parse|Notice|Deprecated)" "$web.log" | head -5; then bad "no capability word: PHP errors"; fi
 render_cleanup
 # a failing endpoint (every request answers HTTP 500), with Unraid's jQuery in Chrome: each live part of the page says what
-# failed instead of keeping "Loading..." (before 2026.12.11b no request had a failure handler)
+# failed instead of keeping "Loading..." (before 2026.12.12a no request had a failure handler)
 web=$W/web-fail; stage_web "$web" || exit 1
 printf '<?php\nhttp_response_code(500);\necho "failed";\n' >"$web/plugins/$NAME/include/ajax.php"
 port=$(free_port); start_harness "$web" "$port" black "$TABS"

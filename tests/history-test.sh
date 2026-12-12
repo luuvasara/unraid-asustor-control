@@ -1,5 +1,5 @@
 #!/bin/bash
-# history-test.sh - the History tab's endpoint tells a fan at 0 from "no reading" (2026.12.11b). asustor-hwmon marks its chart
+# history-test.sh - the History tab's endpoint tells a fan at 0 from "no reading" (2026.12.12a). asustor-hwmon marks its chart
 # rows with a sixth field "2": in those an empty field is "no reading" and 0 is a value. Rows without the mark come from
 # older versions, which wrote 0 for both, and are read as they always were. PHP CLI on a copy of the plugin (kit staged as
 # the package lays it out), example values only.
