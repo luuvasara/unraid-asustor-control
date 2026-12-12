@@ -2,6 +2,25 @@
 
 Copied by the build from the <CHANGES> block of asustor-control.plg; edit the .plg, not this file.
 
+## 2026.12.12a
+- Buttons: a press is acted on when it happens. Before, presses could wait unseen until about fourteen more had followed, and then all their actions ran at once.
+- Start, stop and restart only signal the plugin's own daemons. A pid file left behind whose number now belongs to another process is no longer taken for a running daemon, on the pages too, and every daemon removes its pid file when it ends.
+- An LCD that is switched off in the settings is no longer logged as a failed start.
+- Start, stop and restart say in the Action Log what did not start or stop, ex. "Services started, except: asustor-lcd".
+- LED/button add-on: a failed install or load is reported instead of passing as loaded; start loads the add-on also when only one of its two drivers is missing; Remove leaves the drivers loaded when another package provides them.
+- Hardware log: a write that ends short on a full pool is taken back before it is sent again, so the day file gets no cut row and no repeated rows. Something that is not a regular file under the day file's name can no longer hold the monitor.
+- Hardware monitor: the fan chip is found again when its hwmon number changes (ex. after a driver reload); before, fan values stayed empty until a restart.
+- History: a stopped fan shows as 0 RPM; a missing reading stays a gap.
+- LED daemon: a drive that comes back in another bay under the same device name is followed; a Locate Stop sent right after a Locate is no longer lost; no "bad array subscript" lines in /var/log/asustor-leds.log for empty bays; it does not start when its timer cannot be set up, instead of running without a pause.
+- LED daemon: Stop and Restart could miss the daemon now and then and then took ten seconds longer; it now ends at once every time.
+- Buttons: long_press_s written by hand as 08 is read as 8 s (before, it broke the long press); text, 0 or a value over 30 falls back to 3 s.
+- LCD tab: Apply with no screen ticked says "Choose at least one screen." instead of bringing the default screens back.
+- Overview: the LCD preview shows the 16 characters the panel shows.
+- Hardware tab: AHCI capabilities that cannot be read are shown as not known instead of "offered" and "supported".
+- Report: a drive's serial is also replaced when Unraid's disk id ends in the drive's WWN, and an id that cannot be split is replaced whole. A report made with an earlier version can show such a serial: read it before posting.
+- Report: a report too long for a link goes into the issue form's new "Report file" field.
+- The daemons restart with the update; reload the plugin's page.
+
 ## 2026.12.11a
 - The pages say when a request fails, next to the control that sent it, ex. "Locate failed: HTTP 500 Internal Server Error." (also no answer from the server, a reply that is not readable, or an error reply). Before, a failure was silent: the page kept its old values and the driver install said "Installing..." for ever.
 - Report: when the collector fails or hits its 90 s time limit, the report now says so ("### collector incomplete: ...") instead of looking complete; before, its exit status was never read.
