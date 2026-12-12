@@ -11,6 +11,13 @@ BIN=$HERE/src/usr/local/bin
 fail=0; ok() { echo "ok   $*"; }; bad() { echo "FAIL $*"; fail=1; }
 check() { if eval "$2"; then ok "$1"; else bad "$1"; fi; }
 waitfor() { local i; for i in $(seq "${2:-80}"); do eval "$1" && return 0; sleep 0.1; done; return 1; }   # $1 condition, $2 tenths of a second
+# End a daemon that was started with &: TERM, at most 15 s for it to go, then a FAIL line and KILL. A daemon that
+# misses the TERM must fail the run, not hold it (`kill; wait` alone waits without an end).
+endd() {                       # $1 pid, $2 what it is, for the FAIL line
+    kill "$1" 2>/dev/null
+    waitfor "! kill -0 $1 2>/dev/null" 150 || { bad "$2: still running 15 s after TERM"; kill -9 "$1" 2>/dev/null; }
+    wait "$1" 2>/dev/null
+}
 T=$(mktemp -d -p "$HERE/tests" .work.XXXXXX) || { echo "FAIL no work folder under $HERE/tests"; exit 2; }; trap 'rm -rf "$T"' EXIT
 KV=6.18.58-Unraid
 
@@ -150,7 +157,7 @@ rm -f "$R4"/boot/config/plugins/asustor-control/leds.cfg
 ASUSTOR_SYSROOT=$R4 bash "$BIN"/asustor-leds 2>>"$T/leds.err" & DP=$!
 sleep 20
 read -r -a st < /proc/$DP/stat; ticks=$(( st[13] + st[14] + st[15] + st[16] )); hz=$(getconf CLK_TCK)
-kill $DP; wait $DP 2>/dev/null
+endd $DP "leds: the daemon of the CPU run"
 pct=$(awk -v t=$ticks -v hz=$hz 'BEGIN{printf "%.2f", 100*t/hz/20}')
 echo "info leds daemon CPU over 20 s on this host: $ticks ticks = ${pct}% of one core (children included)"
 check "leds: daemon CPU < 2% of one core" "awk -v p=$pct 'BEGIN{exit !(p < 2)}'"
@@ -175,7 +182,7 @@ mv "$ASM/ata3/host3" "$ASM/ata4/host3"; ln -sfn "$ASM/ata4/host3/target/block/sd
 waitfor "[ \"\$(bays)\" = '1=sdb 2=sdc 3=- 4=sdd 5=sdf 6=-' ]" 120
 check "leds: a drive that moved to another bay under the same name is followed (3=- 4=sdd)" "[ \"\$(bays)\" = '1=sdb 2=sdc 3=- 4=sdd 5=sdf 6=-' ]"
 check "leds: bay 3 is now dark, the fault LED of the drive with read errors is on bay 4" "[ \"\$(cat $RM/sys/class/leds/sata3:red:disk/brightness)\" = 0 ] && [ \"\$(cat $RM/sys/class/leds/sata4:red:disk/brightness)\" = 1 ] && [ \"\$(cat $RM/sys/class/leds/sata3:green:disk/brightness)\" = 0 ]"
-kill $MP; wait $MP 2>/dev/null
+endd $MP "leds: the daemon of the bay map run"
 # a Stop that the page writes while the daemon is taking the previous request must not be deleted unread
 RL=$T/ledsl; mkroot "$RL"; SL=$RL/var/local/emhttp/plugins/asustor-control; echo "2 600" > "$SL/locate.req"; echo "stop 0" > "$T/stop.next"
 ASUSTOR_SYSROOT=$RL ASUSTOR_ONESHOT=1 ASUSTOR_TEST_LOCATE_NEXT=$T/stop.next bash "$BIN"/asustor-leds 2>"$T/ledsl.err"
