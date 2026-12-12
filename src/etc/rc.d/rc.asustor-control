@@ -55,6 +55,7 @@ stop_daemon() {
     # Sweep instances the pid file did not know about (e.g. after a pid file
     # was lost). Matches only the exact daemon command line.
     for pid in $(pgrep -f "^/bin/bash $bin\$"); do
+        is_daemon "$pid" "$bin" || continue      # a number from the scan is checked like one from a pid file
         echo "Stopping stray $name (PID $pid)..."
         kill "$pid" 2>/dev/null
         i=0

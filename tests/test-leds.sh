@@ -359,7 +359,7 @@ DEC=(); trap 'kill "${DEC[@]}" 2>/dev/null; ASUSTOR_SYSROOT=$R9 bash "$RC" stop 
 PF() { echo "$R9/var/run/asustor-$1.pid"; }
 up() { kill -0 "$1" 2>/dev/null; }
 real() { pgrep -o -f "^/bin/bash $R9/usr/local/bin/asustor-$1\$"; }   # the daemon's own PID (-o: not a helper it forked)
-sleep 300 & D1=$!; DEC+=($D1)
+sleep 300 & D1=$!; DEC+=("$D1")
 for d in lcd hwmon leds buttons; do echo $D1 > "$(PF $d)"; done
 out=$(rcx status)
 check "rc status: another process's number in all four pid files -> all stopped" "[ \"\$(grep -c ': stopped' <<<\"\$out\")\" = 4 ]"
@@ -392,15 +392,15 @@ fi
 python3 -I -c 'import threading, time, sys
 def f():
     open(sys.argv[1], "w").write(str(threading.get_native_id())); time.sleep(300)
-threading.Thread(target=f, daemon=True).start(); time.sleep(300)' "$T/tid" & TP=$!; DEC+=($TP)
+threading.Thread(target=f, daemon=True).start(); time.sleep(300)' "$T/tid" & TP=$!; DEC+=("$TP")
 waitfor "[ -s $T/tid ]"; cat "$T/tid" > "$(PF buttons)"; OLDLEDS=$(real leds)
 out=$(rcx restart_leds); waitfor "[ -n \"\$(real leds)\" ]"
 check "rc restart_leds: a thread id of another process in a pid file -> that process is not signalled" "up $TP && [ \"\$(cat $T/tid)\" != $TP ]"
 check "rc restart_leds: our own LED daemon IS stopped and started again (control)" "grep -q \"Stopping asustor-leds (PID $OLDLEDS)\" <<<\"\$out\" && ! up $OLDLEDS && [ -n \"\$(real leds)\" ] && [ \"\$(real leds)\" != $OLDLEDS ]"
 # processes that only carry the daemon's name in their arguments: a tail on its log, another script given its path
-tail -f "$R9"/var/log/asustor-lcd.log >/dev/null 2>&1 & P1=$!; DEC+=($P1)
+tail -f "$R9"/var/log/asustor-lcd.log >/dev/null 2>&1 & P1=$!; DEC+=("$P1")
 # (it waits in a read, not in a child process: a child would stay behind for five minutes when the script is ended)
-mkfifo "$T/other.f"; printf '#!/bin/bash\nread -r -t 300 _ <> "%s"\n' "$T/other.f" > "$T/other.sh"; /bin/bash "$T/other.sh" "$R9"/usr/local/bin/asustor-buttons & P2=$!; DEC+=($P2)
+mkfifo "$T/other.f"; printf '#!/bin/bash\nread -r -t 300 _ <> "%s"\n' "$T/other.f" > "$T/other.sh"; /bin/bash "$T/other.sh" "$R9"/usr/local/bin/asustor-buttons & P2=$!; DEC+=("$P2")
 LCDREAL=$(real lcd); echo $P1 > "$(PF lcd)"; echo $P2 > "$(PF buttons)"
 out=$(rcx stop; echo "exit $?")
 check "rc stop: processes that only name a daemon in their arguments are not signalled" "up $P1 && up $P2 && up $D1 && up $TP"
@@ -470,5 +470,13 @@ mkdir -p "$T/nopgrep"; printf '#!/bin/bash\nexit 1\n' > "$T/nopgrep/pgrep"; chmo
 PATH=$T/nopgrep:$PATH ASUSTOR_SYSROOT=$R9 timeout 20 setsid -w bash "$RC" start > "$T/nopgrep.out" 2>&1; rc=$?
 check "rc start: a daemon that is alive but not found by pgrep does not hold rc up (exit 1 and the error line, as before)" "[ $rc -eq 1 ] && grep -q 'ERROR: asustor-hwmon exited right after start' $T/nopgrep.out && [ -n \"\$(real hwmon)\" ]"
 rcx stop >/dev/null
+
+# ---------------------------------------------------------------- rc stop: a number from the process scan is checked before it is signalled
+# a pgrep that names another process (stand-in): stop must not signal it, and must not call it a stray daemon
+sleep 300 & SD=$!; DEC+=("$SD")
+mkdir -p "$T/otherpgrep"; printf '#!/bin/bash\necho %s\n' "$SD" > "$T/otherpgrep/pgrep"; chmod 755 "$T/otherpgrep/pgrep"
+PATH=$T/otherpgrep:$PATH ASUSTOR_SYSROOT=$R9 timeout 60 bash "$RC" stop > "$T/otherpgrep.out" 2>&1
+check "rc stop: a number the process scan returns for another process is not signalled" "up $SD && ! grep -q 'Stopping stray' $T/otherpgrep.out"
+kill $SD 2>/dev/null; wait $SD 2>/dev/null
 
 [ $fail -eq 0 ] && echo "test-leds: all passed" || { echo "test-leds: FAILED"; exit 1; }
