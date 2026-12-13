@@ -2,8 +2,13 @@
 
 Copied by the build from the <CHANGES> block of asustor-control.plg; edit the .plg, not this file.
 
-## 2026.12.12a
+## 2026.12.13a
+- Report: a drive's serial is also replaced when Unraid's disk id ends in the drive's WWN (fixed in 2026.12.12a, published with this release). A report made with an earlier version can show such a serial: read it before posting.
 - Hardware log: PWM events name what FanCtrl Plus 2 reacted to (CPU, a disk group, the auxiliary sensor or idle). Before, it read only FanCtrl Plus 1's file and every event said "?°C unknown source".
+- This release also carries the changes of 2026.12.11a and 2026.12.12a below, which were not published on their own.
+- The daemons restart with the update; reload the plugin's page.
+
+## 2026.12.12a
 - Buttons: a press is acted on when it happens. Before, presses could wait unseen until about fourteen more had followed, and then all their actions ran at once.
 - Start, stop and restart only signal the plugin's own daemons. A pid file left behind whose number now belongs to another process is no longer taken for a running daemon, on the pages too, and every daemon removes its pid file when it ends.
 - An LCD that is switched off in the settings is no longer logged as a failed start.
