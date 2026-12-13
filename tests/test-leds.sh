@@ -267,6 +267,23 @@ check "kmods: manifest MD5 matches kmods/ package" "[ \"\$(md5sum < $HERE/kmods/
 check "kmods: package dirs 755 root, root entry drwxr-xr-x" "tar -tJvf $HERE/kmods/asustor-ledkeys-kmod-6.18.58_Unraid-x86_64-1.txz | awk 'NR==1&&\$1!=\"drwxr-xr-x\"{b=1} \$1~/^d/&&\$1!=\"drwxr-xr-x\"{b=1} \$2!=\"0/0\"{b=1} END{exit b}'"
 
 check "kmods: package files 644, nothing group/world-writable" "! tar -tJvf $HERE/kmods/asustor-ledkeys-kmod-6.18.58_Unraid-x86_64-1.txz | awk '\$1!~/^d/ && \$1!=\"-rw-r--r--\"' | grep -q ."
+# Every manifest line, not only the one above: the package exists in kmods/ with that MD5, is laid out as root
+# 755/644 0/0, holds only lib/modules/<that kernel>/ (+ install/), and every module in it says vermagic=<that kernel>.
+# A line added for a new kernel with a package built for another one would otherwise load nowhere.
+while read -r mk mf mm; do
+  case "$mk" in "#"*|""|url=*) continue ;; esac
+  P=$HERE/kmods/$mf
+  check "kmods: $mk: package in kmods/ with the manifest MD5" "[ -f $P ] && [ \"\$(md5sum < $P | cut -d' ' -f1)\" = $mm ]"
+  check "kmods: $mk: dirs 755, files 644, all 0/0" "tar -tJvf $P | awk 'NR==1&&\$1!=\"drwxr-xr-x\"{b=1} \$1~/^d/&&\$1!=\"drwxr-xr-x\"{b=1} \$1~/^-/&&\$1!=\"-rw-r--r--\"{b=1} \$2!=\"0/0\"{b=1} END{exit b}'"
+  check "kmods: $mk: only lib/modules/$mk/ and install/" "! tar -tJf $P | grep -vE '^\./\$|^\./install/|^\./lib/\$|^\./lib/modules/\$|^\./lib/modules/$mk/' | grep -q ."
+  KX=$T/kx-$mk; mkdir -p "$KX"; tar -C "$KX" -xJf "$P"
+  NK=0; BADV=""
+  while IFS= read -r ko; do
+    NK=$((NK+1)); v=$(xz -dc "$ko" | tr '\0' '\n' | sed -n 's/^vermagic=\([^ ]*\) .*/\1/p')
+    [ "$v" = "$mk" ] || BADV="$BADV $(basename "$ko")=$v"
+  done < <(find "$KX" -name '*.ko.xz')
+  check "kmods: $mk: all $NK modules carry vermagic $mk (both drivers present)" "[ $NK -ge 2 ] && [ -z \"$BADV\" ] && [ -n \"\$(find $KX -name leds-gpio.ko.xz)\" ] && [ -n \"\$(find $KX -name gpio_keys_polled.ko.xz)\" ]"
+done < "$HERE"/src/usr/local/emhttp/plugins/asustor-control/kmods.manifest
 # Prefer the platform-driver package once it ships the modules (the Terebi42 PR): ours is not installed.
 R8=$T/km2; mkroot "$R8"; cp "$HERE"/src/usr/local/emhttp/plugins/asustor-control/kmods.manifest "$R8"/usr/local/emhttp/plugins/asustor-control/
 mkdir -p "$R8"/var/log/packages "$R8"/boot/config/plugins/asustor-control/kmods

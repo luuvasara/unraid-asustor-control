@@ -2,6 +2,10 @@
 
 Copied by the build from the <CHANGES> block of asustor-control.plg; edit the .plg, not this file.
 
+## 2026.12.13b
+- LED/button add-on: a build for kernel 6.18.64-Unraid, the kernel of Unraid 7.3.6 and 7.4.1. Until now the add-on had a build for 6.18.58 only, so on these releases it refused, and the front-panel LEDs and buttons kept their firmware state.
+- The daemons restart with the update; reload the plugin's page.
+
 ## 2026.12.13a
 - Report: a drive's serial is also replaced when Unraid's disk id ends in the drive's WWN (fixed in 2026.12.12a, published with this release). A report made with an earlier version can show such a serial: read it before posting.
 - Hardware log: PWM events name what FanCtrl Plus 2 reacted to (CPU, a disk group, the auxiliary sensor or idle). Before, it read only FanCtrl Plus 1's file and every event said "?°C unknown source".

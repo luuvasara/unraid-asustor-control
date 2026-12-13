@@ -2,12 +2,12 @@
 <!DOCTYPE PLUGIN [
   <!ENTITY name      "asustor-control">
   <!ENTITY author    "Asustor Control project">
-  <!ENTITY version   "2026.12.13a">
+  <!ENTITY version   "2026.12.13b">
   <!ENTITY gitURL    "https://raw.githubusercontent.com/luuvasara/unraid-asustor-control/main">
   <!ENTITY pluginURL "&gitURL;/asustor-control.plg">
   <!ENTITY pkg       "asustor-control-&version;-x86_64-1.txz">
   <!ENTITY pkgURL    "&gitURL;/packages/&pkg;">
-  <!ENTITY md5       "c993d5e1eb527b8e60bdf5304b437e43">
+  <!ENTITY md5       "0b5323068a6b146e7a4bfdf311420125">
 ]>
 <!-- LCD, front-panel LEDs/buttons and hardware monitoring for Asustor NAS units running Unraid.
      Install: Plugins, Install Plugin, https://raw.githubusercontent.com/luuvasara/unraid-asustor-control/main/asustor-control.plg
@@ -17,6 +17,10 @@
         launch="Utilities/AsustorControl" pluginURL="&pluginURL;" support="https://github.com/luuvasara/unraid-asustor-control/issues">
 
 <CHANGES>
+###2026.12.13b
+- LED/button add-on: a build for kernel 6.18.64-Unraid, the kernel of Unraid 7.3.6 and 7.4.1. Until now the add-on had a build for 6.18.58 only, so on these releases it refused, and the front-panel LEDs and buttons kept their firmware state.
+- The daemons restart with the update; reload the plugin's page.
+
 ###2026.12.13a
 - Report: a drive's serial is also replaced when Unraid's disk id ends in the drive's WWN (fixed in 2026.12.12a, published with this release). A report made with an earlier version can show such a serial: read it before posting.
 - Hardware log: PWM events name what FanCtrl Plus 2 reacted to (CPU, a disk group, the auxiliary sensor or idle). Before, it read only FanCtrl Plus 1's file and every event said "?°C unknown source".
