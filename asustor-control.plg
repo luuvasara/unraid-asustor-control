@@ -7,7 +7,7 @@
   <!ENTITY pluginURL "&gitURL;/asustor-control.plg">
   <!ENTITY pkg       "asustor-control-&version;-x86_64-1.txz">
   <!ENTITY pkgURL    "&gitURL;/packages/&pkg;">
-  <!ENTITY md5       "cf67af674f6ccb95882c2978ec06e0f1">
+  <!ENTITY md5       "7561e5743f3691c0ed352b4e8c9eadea">
 ]>
 <!-- LCD, front-panel LEDs/buttons and hardware monitoring for Asustor NAS units running Unraid.
      Install: Plugins, Install Plugin, https://raw.githubusercontent.com/luuvasara/unraid-asustor-control/main/asustor-control.plg
@@ -18,7 +18,7 @@
 
 <CHANGES>
 ###2026.12.18c
-- Asustor Control is now Asustor Hardware, with the same features, from its own repository: https://github.com/luuvasara/unraid-asustor-hardware. To move, install Asustor Hardware from Plugins, Install Plugin, with the address shown after this list or on that page. It takes over the settings of Asustor Control and removes it, so the two never run side by side.
+- Asustor Control is now Asustor Hardware, with the same features, from its own repository: https://github.com/luuvasara/unraid-asustor-hardware. To move, install Asustor Hardware from Plugins, Install Plugin, with the address in the Install section of that page (installing this version also prints it). It takes over the settings of Asustor Control and removes it, so the two never run side by side.
 - This is the last release of Asustor Control; new versions come as Asustor Hardware.
 - On a server where Asustor Hardware is installed, Asustor Control does not install, so only one set of daemons runs.
 

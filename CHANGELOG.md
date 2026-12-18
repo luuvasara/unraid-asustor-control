@@ -3,7 +3,7 @@
 Copied by the build from the <CHANGES> block of asustor-control.plg; edit the .plg, not this file.
 
 ## 2026.12.18c
-- Asustor Control is now Asustor Hardware, with the same features, from its own repository: https://github.com/luuvasara/unraid-asustor-hardware. To move, install Asustor Hardware from Plugins, Install Plugin, with the address shown after this list or on that page. It takes over the settings of Asustor Control and removes it, so the two never run side by side.
+- Asustor Control is now Asustor Hardware, with the same features, from its own repository: https://github.com/luuvasara/unraid-asustor-hardware. To move, install Asustor Hardware from Plugins, Install Plugin, with the address in the Install section of that page (installing this version also prints it). It takes over the settings of Asustor Control and removes it, so the two never run side by side.
 - This is the last release of Asustor Control; new versions come as Asustor Hardware.
 - On a server where Asustor Hardware is installed, Asustor Control does not install, so only one set of daemons runs.
 
