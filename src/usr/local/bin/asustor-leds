@@ -6,7 +6,8 @@
 # (/sys/class/leds/sataN:green:disk, sataN:red:disk, green:status, red:status, ...).
 # Without them it exits at once: nothing to drive.
 #
-#   sataN:green:disk  on = a disk sits in bay N; blinks off on disk I/O (from /sys/block/sdX/stat)
+#   sataN:green:disk  on = a disk sits in bay N; blinks off on disk I/O (from /sys/block/sdX/stat);
+#                     slow even blink (2 s on, 2 s off) while Unraid reports that disk spun down
 #   sataN:red:disk    on = Unraid reports that disk disabled/invalid/emulated or with read errors
 #   green:status      steady = array started; slow blink = parity check/rebuild; fast blink = stopped
 #   red:status        on = any array disk disabled, invalid or missing
@@ -21,8 +22,21 @@
 # every 5 s; the bay map (a few readlink forks) is rebuilt once a minute.
 # Never writes power:* LEDs (one of them powers the LCD/front panel).
 #
+# Sleep blink: disks.ini (read every 5 s) has spundown="1" for an array or pool disk in standby.
+# The bay's green LED then runs the kernel's timer trigger (delay_on/delay_off from leds.cfg
+# sleep_blink_on_ms / sleep_blink_off_ms, default 2000/2000; sleep_blink=no switches it off). The
+# kernel blinks it, so the loop keeps its 1 s idle poll and forks nothing, and the blink goes on
+# while the daemon waits. A slow even blink has seconds of darkness, which an active disk never
+# shows (its LED is dark 40 ms per I/O), and it is slower than every other blink on the panel.
+# I/O on a sleeping disk changes its stat line at once, while disks.ini still says spundown=1 for
+# a while: the next activity pass (within idle_poll_ms) puts the LED back to steady on with its
+# I/O flash, and the bay stays so until disks.ini says spundown=0 or 60 s pass without I/O.
+# Without the timer trigger, for a disk that disks.ini does not list (unassigned devices) and
+# with sleep_blink=no the LED behaves as before: steady on, dark flash per I/O.
+#
 # ASUSTOR_SYSROOT prefixes every absolute path; ASUSTOR_ONESHOT=N runs N loop passes and exits;
-# ASUSTOR_MAP_S replaces the 60 s between bay map rebuilds (test hooks).
+# ASUSTOR_MAP_S replaces the 60 s between bay map rebuilds; ASUSTOR_WAKE_S replaces the 60 s a bay
+# stays awake after I/O while disks.ini still says spun down (test hooks).
 
 R="${ASUSTOR_SYSROOT:-}"
 LEDS="$R/sys/class/leds"
@@ -50,6 +64,15 @@ POLL_MS=$(cfg_get activity_poll_ms 200); [[ $POLL_MS =~ ^[0-9]+$ ]] && (( POLL_M
 IDLE_MS=$(cfg_get idle_poll_ms 1000); [[ $IDLE_MS =~ ^[0-9]+$ ]] && (( IDLE_MS >= POLL_MS && IDLE_MS <= 5000 )) || IDLE_MS=1000
 POLL_S=$(printf '%d.%03d' $((POLL_MS / 1000)) $((POLL_MS % 1000)))
 IDLE_S=$(printf '%d.%03d' $((IDLE_MS / 1000)) $((IDLE_MS % 1000)))
+ms_cfg() {                     # $1 key, $2 default: whole ms 100..10000 (leading zeros are decimal), else the default
+    local v; v=$(cfg_get "$1" "$2")
+    [[ $v =~ ^[0-9]{1,6}$ ]] && v=$((10#$v)) && (( v >= 100 && v <= 10000 )) || v=$2
+    echo "$v"
+}
+SLEEP_BLINK=$(cfg_get sleep_blink yes); [ "$SLEEP_BLINK" = no ] || SLEEP_BLINK=yes
+SLEEP_ON_MS=$(ms_cfg sleep_blink_on_ms 2000)
+SLEEP_OFF_MS=$(ms_cfg sleep_blink_off_ms 2000)
+WAKE_S=${ASUSTOR_WAKE_S:-60}; [[ $WAKE_S =~ ^[0-9]{1,4}$ ]] && WAKE_S=$((10#$WAKE_S)) || WAKE_S=60
 [ "$(cfg_get leds_enabled yes)" = "yes" ] || { echo "asustor-leds: disabled in leds.cfg" >&2; exit 0; }
 [ -d "$LEDS/green:status" ] || [ -d "$LEDS/sata1:green:disk" ] || {
     echo "asustor-leds: no Asustor LED devices (leds-gpio not loaded?), nothing to do" >&2; exit 0; }
@@ -123,21 +146,22 @@ map_bays() {                   # fills BAY_DEV from the ASM1166's ATA ports (or 
 }
 
 # --- Unraid state (every 5 s) --------------------------------------------------
-declare -A DNAME DSTAT DERR    # sdX -> Unraid name / status / numErrors
+declare -A DNAME DSTAT DERR DSPUN   # sdX -> Unraid name / status / numErrors / spundown
 read_disks_ini() {
-    local line dev="" name="" st="" err=""
-    DNAME=(); DSTAT=(); DERR=()
+    local line dev="" name="" st="" err="" sp=""
+    DNAME=(); DSTAT=(); DERR=(); DSPUN=()
     [ -r "$DISKS_INI" ] || return
     while IFS= read -r line; do
         case "$line" in
-            \[*) [ -n "$dev" ] && { DNAME[$dev]=$name; DSTAT[$dev]=$st; DERR[$dev]=$err; }; dev=""; name=""; st=""; err="" ;;
+            \[*) [ -n "$dev" ] && { DNAME[$dev]=$name; DSTAT[$dev]=$st; DERR[$dev]=$err; DSPUN[$dev]=$sp; }; dev=""; name=""; st=""; err=""; sp="" ;;
             device=*) dev=${line#device=}; dev=${dev//\"/} ;;
             name=*) name=${line#name=}; name=${name//\"/} ;;
             status=*) st=${line#status=}; st=${st//\"/} ;;
             numErrors=*) err=${line#numErrors=}; err=${err//\"/} ;;
+            spundown=*) sp=${line#spundown=}; sp=${sp//\"/} ;;
         esac
     done < "$DISKS_INI"
-    [ -n "$dev" ] && { DNAME[$dev]=$name; DSTAT[$dev]=$st; DERR[$dev]=$err; }
+    [ -n "$dev" ] && { DNAME[$dev]=$name; DSTAT[$dev]=$st; DERR[$dev]=$err; DSPUN[$dev]=$sp; }
 }
 declare -A VAR
 read_var_ini() {
@@ -171,26 +195,41 @@ check_locate() {               # request file: "<bay 1-6|0=all|stop> <seconds>"
     action_log "LED locate: bay ${bay/#0/all} for ${secs}s"
 }
 
+declare -A SLEEPING             # bay -> 1 while its green LED shows the sleep blink (timer trigger)
+declare -A IOWAKE              # bay -> SECONDS of its last I/O, kept while disks.ini may still say spun down
+bay_active() {                 # $1 bay: steady on, dark 40 ms per I/O (oneshot, inverted), or steady without oneshot
+    local led="sata$1:green:disk"
+    unset "SLEEPING[$1]"
+    if has_trigger "$led" oneshot; then
+        led_set "$led" trigger oneshot && led_set "$led" invert 1 && led_set "$led" delay_on 40 && led_set "$led" delay_off 60
+    else led_set "$led" trigger none; led_set "$led" brightness 1; fi
+}
+bay_green() {                  # $1 bay, $2 sdX: sleep blink when Unraid says spun down and no I/O is newer; else active
+    local led="sata$1:green:disk"
+    # disks.ini lags behind I/O: after I/O the bay stays active until Unraid says spundown=0 or WAKE_S pass
+    if [ "${DSPUN[$2]:-}" != 1 ] || (( SECONDS - ${IOWAKE[$1]:-0} >= WAKE_S )); then unset "IOWAKE[$1]"; fi
+    if [ "$SLEEP_BLINK" = yes ] && [ "${DSPUN[$2]:-}" = 1 ] && [ -z "${IOWAKE[$1]:-}" ] && has_trigger "$led" timer &&
+       led_set "$led" trigger timer && led_set "$led" delay_on "$SLEEP_ON_MS" && led_set "$led" delay_off "$SLEEP_OFF_MS"; then
+        SLEEPING[$1]=1
+    else bay_active "$1"; fi
+}
+
 STATUS_DESC=""
 slow_cycle() {
-    local b dev led red mode n=0 bays=""
+    local b dev led red spun mode n=0 bays=""
     read_disks_ini; read_var_ini; check_locate
     (( LOCATE_END > 0 && SECONDS >= LOCATE_END )) && { LOCATE_END=0; LOCATE_BAY=-1; }
     for (( b = 1; b <= NBAYS; b++ )); do
         dev=${BAY_DEV[$b]}; led="sata$b"
         [ -d "$LEDS/$led:green:disk" ] || continue
-        if [ -z "$dev" ]; then led_steady "$led:green:disk" 0; else
-            # activity LED: oneshot (inverted = steady on, blinks off per shot) or software blink
-            if has_trigger "$led:green:disk" oneshot; then
-                led_set "$led:green:disk" trigger oneshot && led_set "$led:green:disk" invert 1 &&
-                led_set "$led:green:disk" delay_on 40 && led_set "$led:green:disk" delay_off 60
-            else led_set "$led:green:disk" trigger none; led_set "$led:green:disk" brightness 1; fi
-        fi
+        if [ -z "$dev" ]; then unset "SLEEPING[$b]" "IOWAKE[$b]"; led_steady "$led:green:disk" 0
+        else bay_green "$b" "$dev"; fi
+        spun=0; [ -n "$dev" ] && [ "${DSPUN[$dev]:-}" = 1 ] && spun=1
         red=0; [ -n "$dev" ] && disk_fault "$dev" && red=1
         if (( LOCATE_END > 0 )) && { [ "$LOCATE_BAY" = 0 ] || [ "$LOCATE_BAY" = "$b" ]; }; then
             led_blink "$led:red:disk" 250 250
         else led_noblink "$led:red:disk" $red; fi
-        bays="$bays${bays:+,}{\"bay\":$b,\"dev\":\"$dev\",\"name\":\"${dev:+${DNAME[$dev]:-}}\",\"status\":\"${dev:+${DSTAT[$dev]:-}}\",\"fault\":$red}"
+        bays="$bays${bays:+,}{\"bay\":$b,\"dev\":\"$dev\",\"name\":\"${dev:+${DNAME[$dev]:-}}\",\"status\":\"${dev:+${DSTAT[$dev]:-}}\",\"fault\":$red,\"spundown\":$spun,\"sleep_blink\":${SLEEPING[$b]:-0}}"
     done
     # status LEDs
     n=$(( ${VAR[mdNumDisabled]:-0} + ${VAR[mdNumInvalid]:-0} + ${VAR[mdNumMissing]:-0} ))
@@ -222,7 +261,8 @@ activity_pass() {              # $1 pass counter
         if [ -n "${OFFAT[$b]}" ] && (( $1 >= OFFAT[$b] )); then led_set "$led" brightness 1; unset "OFFAT[$b]"; fi
         read -r line < "$R/sys/block/$dev/stat" 2>/dev/null || continue
         if [ -n "${PREV[$b]}" ] && [ "$line" != "${PREV[$b]}" ]; then
-            FAST_UNTIL=$(( SECONDS + 10 ))
+            FAST_UNTIL=$(( SECONDS + 10 )); IOWAKE[$b]=$SECONDS
+            [ -n "${SLEEPING[$b]:-}" ] && bay_active "$b"   # wake now; disks.ini says so only later
             if [ "${CUR[$LEDS/$led/trigger]}" = "oneshot" ]; then printf 1 > "$LEDS/$led/shot" 2>/dev/null
             else led_set "$led" brightness 0; OFFAT[$b]=$(( $1 + 1 )); fi
         fi

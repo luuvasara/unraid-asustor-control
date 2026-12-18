@@ -56,11 +56,11 @@ status = {
                 "message": "Asustor drivers loaded on kernel 6.18.58-Unraid."},
 }
 
-# LEDs and Buttons tab: six made-up disks in six bays (as the kit's AS6706T fixture), bay 2 being located
+# LEDs and Buttons tab: six made-up disks in six bays (as the kit's AS6706T fixture), bay 2 being located, bay 4 spun down
 bays = [{"bay": 1, "dev": "sdb", "name": "parity", "status": "DISK_OK", "fault": 0},
         {"bay": 2, "dev": "sdc", "name": "disk1", "status": "DISK_OK", "fault": 0},
         {"bay": 3, "dev": "sdd", "name": "disk2", "status": "DISK_OK", "fault": 0},
-        {"bay": 4, "dev": "sde", "name": "disk3", "status": "DISK_OK", "fault": 0},
+        {"bay": 4, "dev": "sde", "name": "disk3", "status": "DISK_OK", "fault": 0, "spundown": 1, "sleep_blink": 1},
         {"bay": 5, "dev": "sdf", "name": "disk4", "status": "DISK_OK", "fault": 0},
         {"bay": 6, "dev": "sdg", "name": "parity2", "status": "DISK_OK", "fault": 0}]
 leds = {"leds": {"ts": now["ts"], "array": "started", "faults": 0, "locate_bay": 2, "locate_left": 24, "poll_ms": 200,
@@ -71,7 +71,8 @@ leds = {"leds": {"ts": now["ts"], "array": "started", "faults": 0, "locate_bay":
                   "lines": ["kernel 6.18.58-Unraid: build asustor-ledkeys-kmod-6.18.58_Unraid-x86_64-1.txz",
                             "cached on flash: yes", "leds_gpio: loaded", "gpio_keys_polled: loaded"]},
         "cfg": {"leds_enabled": "yes", "activity_poll_ms": "200", "bay_ports": "auto", "copy_short": "log",
-                "copy_long": "notify", "long_press_s": "3", "kmods": "yes"}}
+                "copy_long": "notify", "long_press_s": "3", "kmods": "yes", "sleep_blink": "yes",
+                "sleep_blink_on_ms": "2000", "sleep_blink_off_ms": "2000"}}
 
 
 def stamp(i):

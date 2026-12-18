@@ -21,7 +21,12 @@ Markdown="false"
         <dt>LED control:</dt>
         <dd><select id="cfg-leds-enabled"><option value="yes">Enabled</option><option value="no">Disabled (leave LEDs alone)</option></select></dd>
     </dl>
-    <blockquote class="inline_help">Bay activity (blinks on disk I/O), bay fault (Unraid marks the disk disabled/invalid or with read errors) and the status LED (steady = array started, slow blink = parity check/rebuild, fast blink = array stopped; red = a disk is disabled, invalid or missing).</blockquote>
+    <blockquote class="inline_help">Bay activity (steady on, blinks off on disk I/O; slow blink while the disk is spun down, see Sleep blink), bay fault (Unraid marks the disk disabled/invalid or with read errors) and the status LED (steady = array started, slow blink = parity check/rebuild, fast blink = array stopped; red = a disk is disabled, invalid or missing).</blockquote>
+    <dl>
+        <dt>Sleep blink:</dt>
+        <dd><select id="cfg-sleep-blink"><option value="yes">On: slow blink while the disk is spun down</option><option value="no">Off: steady on while spun down</option></select></dd>
+    </dl>
+    <blockquote class="inline_help">A bay's green LED blinks slowly, 2 s on and 2 s off, while Unraid reports its disk spun down, so a sleeping disk can be told from an idle one at a glance; on the first I/O it is steady on again at the next check (within a second with the default settings), blinking off per I/O. Disks Unraid does not list (unassigned devices) keep the steady light. The blink needs the kernel's LED timer trigger (ledtrig-timer), which is loaded with the LED drivers; without it the light stays steady. Other rhythms: sleep_blink_on_ms and sleep_blink_off_ms (100 to 10000) in /boot/config/plugins/asustor-control/leds.cfg, ex. 2800 and 200 for a short dark blink every 3 s.</blockquote>
     <dl>
         <dt>Bay order:</dt>
         <dd><input type="text" id="cfg-bay-ports" size="20" placeholder="auto"></dd>

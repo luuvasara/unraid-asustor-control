@@ -159,7 +159,9 @@ function refreshLeds() {
         if (L && L.bays && L.bays.length) {
             L.bays.forEach(function(b) {
                 var disk = b.dev ? (b.name ? b.name + ' (' + b.dev + ')' : b.dev) : '<span class="ac-muted">empty</span>';
-                var act = b.dev ? '<span class="ac-dot ac-dot-green"></span> blinks on I/O' : '<span class="ac-dot ac-dot-grey"></span> off';
+                var act = !b.dev ? '<span class="ac-dot ac-dot-grey"></span> off' :
+                          (b.sleep_blink ? '<span class="ac-dot ac-dot-green"></span> slow blink: disk spun down' :
+                           '<span class="ac-dot ac-dot-green"></span> blinks on I/O' + (b.spundown ? ' (disk spun down)' : ''));
                 var flt = b.fault ? '<span class="ac-dot ac-dot-red"></span> <b>on</b> (' + $('<div>').text(b.status).html() + ')' : '<span class="ac-dot ac-dot-grey"></span> off';
                 var loc = (L.locate_bay === b.bay || L.locate_bay === 0) ? ' <i class="fa fa-lightbulb-o"></i> ' + L.locate_left + ' s' : '';
                 html += '<tr><td>' + b.bay + '</td><td>' + disk + '</td><td>' + act + '</td><td>' + flt + '</td>' +
@@ -177,6 +179,7 @@ function refreshLeds() {
         });
         if (!$('#tab-leds').data('loaded')) {
             $('#cfg-leds-enabled').val(cfg.leds_enabled);
+            $('#cfg-sleep-blink').val(cfg.sleep_blink === 'no' ? 'no' : 'yes');
             $('#cfg-bay-ports').val(cfg.bay_ports === 'auto' ? '' : cfg.bay_ports);
             $('#cfg-bay-confirmed').val(cfg.bay_order_confirmed === 'yes' ? 'yes' : 'no');
             $('#cfg-copy-short').val(cfg.copy_short);
@@ -202,7 +205,7 @@ function locateBay(bay) {
 function saveLedConfig() {
     clearResult('#ac-bay-note');
     post('saveLedConfig', {
-        leds_enabled: $('#cfg-leds-enabled').val(), bay_ports: $('#cfg-bay-ports').val() || 'auto', bay_order_confirmed: $('#cfg-bay-confirmed').val(),
+        leds_enabled: $('#cfg-leds-enabled').val(), sleep_blink: $('#cfg-sleep-blink').val(), bay_ports: $('#cfg-bay-ports').val() || 'auto', bay_order_confirmed: $('#cfg-bay-confirmed').val(),
         copy_short: $('#cfg-copy-short').val(), copy_long: $('#cfg-copy-long').val(),
         long_press_s: $('#cfg-long-press').val()
     }, '#ac-bay-note').then(function(data) {

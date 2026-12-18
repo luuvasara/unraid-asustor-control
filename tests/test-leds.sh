@@ -206,6 +206,89 @@ ASUSTOR_SYSROOT=$RL ASUSTOR_ONESHOT=1 ASUSTOR_TEST_LOCATE_NEXT=$T/stop.next bash
 check "leds: the locate request was taken and the Stop was written during it (control)" "[ ! -e $T/stop.next ] && grep -q 'LED locate: bay 2 for 600s' $SL/action.log"
 check "leds: a Stop that arrives while a request is being taken is still obeyed (locate ended, red LED of bay 2 steady)" "grep -q '\"locate_bay\":-1' $SL/leds.json && [ \"\$(cat $RL/sys/class/leds/sata2:red:disk/trigger)\" = none ] && [ ! -e $SL/locate.req ] && [ ! -e $SL/locate.req.taken ]"
 
+# ---------------------------------------------------------------- sleep blink
+# Unraid's disks.ini says spundown="1" for a disk in standby (an AS6706T on 2026-12-18: all six bays 1 when idle). The bay's
+# green LED then blinks slowly with the kernel's timer trigger; I/O puts it back to steady on (inverted oneshot) at once.
+RZ=$T/ledsz; mkroot "$RZ"; LZ=$RZ/sys/class/leds; SZ=$RZ/var/local/emhttp/plugins/asustor-control; JZ=$SZ/leds.json
+CZ=$RZ/boot/config/plugins/asustor-control/leds.cfg
+spin() {                       # $1 spundown of disk1 (sdb, bay 1), $2 of parity (sdf, bay 5); disk2 (sdc, bay 2) is awake,
+    cat > "$RZ"/var/local/emhttp/disks.ini <<EOF
+["parity"]
+name="parity"
+device="sdf"
+status="DISK_OK"
+numErrors="0"
+spundown="$2"
+["disk1"]
+name="disk1"
+device="sdb"
+status="DISK_OK"
+numErrors="0"
+spundown="$1"
+["disk2"]
+name="disk2"
+device="sdc"
+status="DISK_OK"
+numErrors="0"
+spundown="0"
+["disk4"]
+name="disk4"
+device=""
+status="DISK_NP"
+spundown="1"
+EOF
+}                              # sdd (bay 3) is not listed (an unassigned device); disk4 is an empty slot
+trig() { cat "$LZ/sata$1:green:disk/trigger"; }
+zbay() { python3 -c 'import json,sys; b=json.load(open(sys.argv[1]))["bays"][int(sys.argv[2])-1]; print("%s/%s" % (b.get("spundown"), b.get("sleep_blink")))' "$JZ" "$1" 2>/dev/null; }
+resettrig() { for t in "$LZ"/*/trigger; do echo "${1:-[none] oneshot timer heartbeat}" > "$t"; done; }
+spin 1 1; echo "idle_poll_ms=200" > "$CZ"
+ASUSTOR_SYSROOT=$RZ ASUSTOR_ONESHOT=2 bash "$BIN"/asustor-leds 2>"$T/ledsz.err"
+check "sleep: spun-down disks (bays 1 and 5) -> green LED on the timer trigger, 2000 ms on, 2000 ms off" "[ \"\$(trig 1)\" = timer ] && [ \"\$(cat $LZ/sata1:green:disk/delay_on)\" = 2000 ] && [ \"\$(cat $LZ/sata1:green:disk/delay_off)\" = 2000 ] && [ \"\$(trig 5)\" = timer ]"
+check "sleep: awake disk (bay 2, spundown=0) keeps the inverted oneshot (control)" "[ \"\$(trig 2)\" = oneshot ] && [ \"\$(cat $LZ/sata2:green:disk/invert)\" = 1 ]"
+check "sleep: disk not in disks.ini (bay 3) keeps the inverted oneshot; empty bay 4 stays off" "[ \"\$(trig 3)\" = oneshot ] && [ \"\$(trig 4)\" = none ] && [ \"\$(cat $LZ/sata4:green:disk/brightness)\" = 0 ]"
+check "sleep: leds.json says spundown/sleep_blink per bay (1: 1/1, 2: 0/0, 3: 0/0, 5: 1/1)" "[ \"\$(zbay 1) \$(zbay 2) \$(zbay 3) \$(zbay 5)\" = '1/1 0/0 0/0 1/1' ]"
+check "sleep: an empty slot with spundown=1 in disks.ini writes nothing to stderr" "grep -q '^asustor-leds started: ' $T/ledsz.err && ! grep -v '^asustor-leds started: ' $T/ledsz.err | grep -m3 ."
+# I/O on a sleeping disk: back to steady at the next pass, kept while disks.ini still says spundown=1, asleep again once
+# disks.ini has said 0 and then 1 again; the real loop at its default 1 s idle poll
+rm -f "$CZ"; resettrig
+ASUSTOR_SYSROOT=$RZ bash "$BIN"/asustor-leds 2>"$T/ledsz2.err" & ZP=$!
+waitfor "[ \"\$(trig 1)\" = timer ]" 50
+check "sleep: real loop: bay 1 sleep blink at start" "[ \"\$(trig 1)\" = timer ]"
+sleep 1.5
+STZ=$(readlink -f "$RZ/sys/block/sdb")/stat; echo "131 0 904 12 50 0 400 5 1 22 17" > "$STZ"; t0=$(date +%s%N)
+waitfor "[ \"\$(trig 1)\" = oneshot ] && [ \"\$(cat $LZ/sata1:green:disk/shot)\" = 1 ]" 30; t1=$(date +%s%N); wake_ms=$(( (t1 - t0) / 1000000 ))   # the shot is written just after the trigger
+echo "info sleep: I/O on a sleeping disk -> steady again after $wake_ms ms (idle poll 1000 ms)"
+check "sleep: I/O on sleeping bay 1 -> inverted oneshot within 1.5 s, before disks.ini changes, and the I/O flash fired" "[ \"\$(trig 1)\" = oneshot ] && [ $wake_ms -lt 1500 ] && [ \"\$(cat $LZ/sata1:green:disk/invert)\" = 1 ] && [ \"\$(cat $LZ/sata1:green:disk/shot)\" = 1 ]"
+sleep 6
+check "sleep: a 5 s cycle later disks.ini still says spundown=1: bay 1 stays awake, bay 5 (no I/O) still asleep (control)" "[ \"\$(trig 1)\" = oneshot ] && [ \"\$(trig 5)\" = timer ] && [ \"\$(zbay 1)\" = 1/0 ]"
+spin 0 1; waitfor "[ \"\$(zbay 1)\" = 0/0 ]" 70
+check "sleep: disks.ini says disk1 awake (spundown=0)" "[ \"\$(zbay 1)\" = 0/0 ] && [ \"\$(trig 1)\" = oneshot ]"
+spin 1 1; waitfor "[ \"\$(trig 1)\" = timer ]" 70
+check "sleep: spun down again -> sleep blink at the next 5 s cycle (not 60 s after the I/O)" "[ \"\$(trig 1)\" = timer ] && [ \"\$(zbay 1)\" = 1/1 ]"
+endd $ZP "sleep: the daemon of the sleep run"
+check "sleep: TERM leaves bay 1 steady on (trigger none, brightness 1)" "[ \"\$(trig 1)\" = none ] && [ \"\$(cat $LZ/sata1:green:disk/brightness)\" = 1 ]"
+# no further I/O and disks.ini never changes: after ASUSTOR_WAKE_S (60 s in use, 1 s here) the bay sleeps again
+resettrig; echo "idle_poll_ms=200" > "$CZ"
+( ASUSTOR_SYSROOT=$RZ ASUSTOR_WAKE_S=1 ASUSTOR_ONESHOT=30 bash "$BIN"/asustor-leds 2>>"$T/ledsz.err" ) & ZP=$!
+waitfor "[ \"\$(trig 1)\" = timer ]" 50; sleep 0.5; echo "132 0 908 12 50 0 400 5 0 23 18" > "$STZ"
+waitfor "[ \"\$(trig 1)\" = oneshot ]" 20; woke=$(trig 1)
+wait $ZP
+check "sleep: woken by I/O, then no I/O for longer than the wake time while disks.ini says spun down -> sleep blink again" "[ \"$woke\" = oneshot ] && [ \"\$(trig 1)\" = timer ]"
+# off switch, own rhythm, values out of range, no timer trigger
+resettrig; printf 'sleep_blink=no\nidle_poll_ms=200\n' > "$CZ"
+ASUSTOR_SYSROOT=$RZ ASUSTOR_ONESHOT=1 bash "$BIN"/asustor-leds 2>>"$T/ledsz.err"
+check "sleep: sleep_blink=no -> spun-down bay 1 keeps the inverted oneshot" "[ \"\$(trig 1)\" = oneshot ] && [ \"\$(zbay 1)\" = 1/0 ]"
+resettrig; printf 'sleep_blink_on_ms=2800\nsleep_blink_off_ms=0200\n' > "$CZ"
+ASUSTOR_SYSROOT=$RZ ASUSTOR_ONESHOT=1 bash "$BIN"/asustor-leds 2>>"$T/ledsz.err"
+check "sleep: own rhythm 2800/0200 -> delay_on 2800, delay_off 200 (leading zero read as decimal)" "[ \"\$(trig 1)\" = timer ] && [ \"\$(cat $LZ/sata1:green:disk/delay_on)\" = 2800 ] && [ \"\$(cat $LZ/sata1:green:disk/delay_off)\" = 200 ]"
+resettrig; printf 'sleep_blink_on_ms=50\nsleep_blink_off_ms=abc\n' > "$CZ"
+ASUSTOR_SYSROOT=$RZ ASUSTOR_ONESHOT=1 bash "$BIN"/asustor-leds 2>>"$T/ledsz.err"
+check "sleep: 50 and abc are out of range -> 2000/2000" "[ \"\$(cat $LZ/sata1:green:disk/delay_on)\" = 2000 ] && [ \"\$(cat $LZ/sata1:green:disk/delay_off)\" = 2000 ]"
+resettrig "[none] oneshot heartbeat"; rm -f "$CZ"
+ASUSTOR_SYSROOT=$RZ ASUSTOR_ONESHOT=1 bash "$BIN"/asustor-leds 2>>"$T/ledsz.err"
+check "sleep: no timer trigger loaded -> spun-down bay 1 keeps the inverted oneshot, no software blink" "[ \"\$(trig 1)\" = oneshot ] && [ \"\$(zbay 1)\" = 1/0 ]"
+check "sleep: stderr of the sleep runs holds nothing but start lines" "[ -s $T/ledsz.err ] && ! cat $T/ledsz.err $T/ledsz2.err | grep -vE '^asustor-leds started: ' | grep -m3 ."
+
 # ---------------------------------------------------------------- asustor-buttons
 R6=$T/btn; mkroot "$R6"
 printf 'copy_short=log\ncopy_long=locate\nlong_press_s=3\n' > "$R6"/boot/config/plugins/asustor-control/leds.cfg

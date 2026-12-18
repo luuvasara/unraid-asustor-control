@@ -171,7 +171,8 @@ function pid_alive($pidfile, $bin) {
 
 define('LEDCFG', '/boot/config/plugins/asustor-control/leds.cfg');
 $LED_DEFAULTS = ['leds_enabled' => 'yes', 'activity_poll_ms' => '200', 'bay_ports' => 'auto',
-                 'copy_short' => 'log', 'copy_long' => 'log', 'long_press_s' => '3', 'kmods' => 'no', 'bay_order_confirmed' => 'no'];
+                 'copy_short' => 'log', 'copy_long' => 'log', 'long_press_s' => '3', 'kmods' => 'no', 'bay_order_confirmed' => 'no',
+                 'sleep_blink' => 'yes', 'sleep_blink_on_ms' => '2000', 'sleep_blink_off_ms' => '2000'];
 $BUTTON_ACTIONS = ['none', 'log', 'notify', 'locate', 'script'];
 
 function read_led_cfg() {
@@ -320,7 +321,7 @@ switch ($action) {
 
     case 'saveLedConfig':
         $cfg = read_led_cfg();
-        foreach (['leds_enabled', 'kmods', 'bay_order_confirmed'] as $k) if (isset($_POST[$k])) $cfg[$k] = $_POST[$k] === 'yes' ? 'yes' : 'no';
+        foreach (['leds_enabled', 'kmods', 'bay_order_confirmed', 'sleep_blink'] as $k) if (isset($_POST[$k])) $cfg[$k] = $_POST[$k] === 'yes' ? 'yes' : 'no';
         foreach (['copy_short', 'copy_long'] as $k) if (isset($_POST[$k]) && in_array($_POST[$k], $BUTTON_ACTIONS, true)) $cfg[$k] = $_POST[$k];
         if (isset($_POST['long_press_s'])) $cfg['long_press_s'] = (string)max(1, min(30, (int)$_POST['long_press_s']));
         if (isset($_POST['activity_poll_ms'])) $cfg['activity_poll_ms'] = (string)max(50, min(2000, (int)$_POST['activity_poll_ms']));
