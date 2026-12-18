@@ -263,7 +263,7 @@ sleep 6
 check "sleep: a 5 s cycle later disks.ini still says spundown=1: bay 1 stays awake, bay 5 (no I/O) still asleep (control)" "[ \"\$(trig 1)\" = oneshot ] && [ \"\$(trig 5)\" = timer ] && [ \"\$(zbay 1)\" = 1/0 ]"
 spin 0 1; waitfor "[ \"\$(zbay 1)\" = 0/0 ]" 70
 check "sleep: disks.ini says disk1 awake (spundown=0)" "[ \"\$(zbay 1)\" = 0/0 ] && [ \"\$(trig 1)\" = oneshot ]"
-spin 1 1; waitfor "[ \"\$(trig 1)\" = timer ]" 70
+spin 1 1; waitfor "[ \"\$(trig 1)\" = timer ] && [ \"\$(zbay 1)\" = 1/1 ]" 70   # leds.json is written after the trigger
 check "sleep: spun down again -> sleep blink at the next 5 s cycle (not 60 s after the I/O)" "[ \"\$(trig 1)\" = timer ] && [ \"\$(zbay 1)\" = 1/1 ]"
 endd $ZP "sleep: the daemon of the sleep run"
 check "sleep: TERM leaves bay 1 steady on (trigger none, brightness 1)" "[ \"\$(trig 1)\" = none ] && [ \"\$(cat $LZ/sata1:green:disk/brightness)\" = 1 ]"
