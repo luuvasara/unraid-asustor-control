@@ -2,6 +2,12 @@
 
 Copied by the build from the <CHANGES> block of asustor-control.plg; edit the .plg, not this file.
 
+## 2026.12.18a
+- Sleep blink: a bay's green LED blinks slowly, 2 s on and 2 s off, while Unraid reports its disk spun down, so a sleeping disk can be told from an idle one at the front. On the first I/O it is steady again at the next check (within a second with the default settings) and blinks off per I/O as before. On by default; switch it off under LEDs and Buttons, Sleep blink. Other rhythms: sleep_blink_on_ms and sleep_blink_off_ms in leds.cfg, ex. 2800 and 200.
+- Needs the kernel's LED timer trigger, which the LED/button add-on loads; without it, and for disks Unraid does not list (unassigned devices), the light stays steady as before.
+- The bay table on LEDs and Buttons says which bays are in the slow blink.
+- The daemons restart with the update; reload the plugin's page.
+
 ## 2026.12.13b
 - LED/button add-on: a build for kernel 6.18.64-Unraid, the kernel of Unraid 7.3.6 and 7.4.1. Until now the add-on had a build for 6.18.58 only, so on these releases it refused, and the front-panel LEDs and buttons kept their firmware state.
 - The daemons restart with the update; reload the plugin's page.
