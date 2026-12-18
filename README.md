@@ -2,6 +2,9 @@
 
 # Asustor Control: an Unraid plugin for Asustor NAS hardware (LCD, front-panel LEDs, monitoring)
 
+**Asustor Control is now [Asustor Hardware](https://github.com/luuvasara/unraid-asustor-hardware).**
+Install it from there to keep getting new versions; it takes over your Asustor Control settings.
+
 This plugin stands on **[mafredri](https://github.com/mafredri)'s Asustor work**: the LCD protocol
 ([lcm](https://github.com/mafredri/lcm)), the hardware notes
 ([asustor_as-6xxt](https://github.com/mafredri/asustor_as-6xxt)) and the kernel drivers

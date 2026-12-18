@@ -2,12 +2,12 @@
 <!DOCTYPE PLUGIN [
   <!ENTITY name      "asustor-control">
   <!ENTITY author    "Asustor Control project">
-  <!ENTITY version   "2026.12.18a">
+  <!ENTITY version   "2026.12.18c">
   <!ENTITY gitURL    "https://raw.githubusercontent.com/luuvasara/unraid-asustor-control/main">
   <!ENTITY pluginURL "&gitURL;/asustor-control.plg">
   <!ENTITY pkg       "asustor-control-&version;-x86_64-1.txz">
   <!ENTITY pkgURL    "&gitURL;/packages/&pkg;">
-  <!ENTITY md5       "cd994c5f742cb9ee4d344eb82292b238">
+  <!ENTITY md5       "cf67af674f6ccb95882c2978ec06e0f1">
 ]>
 <!-- LCD, front-panel LEDs/buttons and hardware monitoring for Asustor NAS units running Unraid.
      Install: Plugins, Install Plugin, https://raw.githubusercontent.com/luuvasara/unraid-asustor-control/main/asustor-control.plg
@@ -17,6 +17,11 @@
         launch="Utilities/AsustorControl" pluginURL="&pluginURL;" support="https://github.com/luuvasara/unraid-asustor-control/issues">
 
 <CHANGES>
+###2026.12.18c
+- Asustor Control is now Asustor Hardware, with the same features, from its own repository: https://github.com/luuvasara/unraid-asustor-hardware. To move, install Asustor Hardware from Plugins, Install Plugin, with the address shown after this list or on that page. It takes over the settings of Asustor Control and removes it, so the two never run side by side.
+- This is the last release of Asustor Control; new versions come as Asustor Hardware.
+- On a server where Asustor Hardware is installed, Asustor Control does not install, so only one set of daemons runs.
+
 ###2026.12.18a
 - Sleep blink: a bay's green LED blinks slowly, 2 s on and 2 s off, while Unraid reports its disk spun down, so a sleeping disk can be told from an idle one at the front. On the first I/O it is steady again at the next check (within a second with the default settings) and blinks off per I/O as before. On by default; switch it off under LEDs and Buttons, Sleep blink. Other rhythms: sleep_blink_on_ms and sleep_blink_off_ms in leds.cfg, ex. 2800 and 200.
 - Needs the kernel's LED timer trigger, which the LED/button add-on loads; without it, and for disks Unraid does not list (unassigned devices), the light stays steady as before.
@@ -233,6 +238,12 @@ Pre-install: note what this run is for (the message at the end), make the config
 -->
 <FILE Run="/bin/bash">
 <INLINE>
+# Asustor Hardware is this plugin under its new name and runs the same daemons: never both
+if [ -L /var/log/plugins/asustor-hardware.plg ] || [ -e /boot/config/plugins/asustor-hardware.plg ]; then
+  echo "Asustor Control is now Asustor Hardware, which is installed on this server; Asustor Control is not installed again."
+  echo "Asustor Hardware: https://github.com/luuvasara/unraid-asustor-hardware"
+  exit 1
+fi
 mkdir -p /boot/config/plugins/asustor-control /var/local/emhttp/plugins/asustor-control /var/run/asustor-control
 OLD=
 for f in /var/log/packages/asustor-control-*-x86_64-1; do
@@ -288,6 +299,19 @@ rm -f /lib/modules/*/extra/asustor*.ko.xz 2>/dev/null
 MODE=; OLD=
 read -r MODE OLD 2&gt;/dev/null &lt;/var/run/asustor-control/install-from
 /usr/local/emhttp/plugins/asustor-control/kit/install-notes.sh "&version;" "$MODE" "$OLD"
+[ "$MODE" = boot ] || cat &lt;&lt;'NOTICE'
+
++==============================================================================+
+| Asustor Control is now Asustor Hardware                                      |
++==============================================================================+
+| Same features, new name and repository. To move, install Asustor Hardware    |
+| (Plugins, Install Plugin) from the address below. It takes over the settings |
+| of Asustor Control and removes it, so the two never run side by side.        |
++==============================================================================+
+https://raw.githubusercontent.com/luuvasara/unraid-asustor-hardware/main/asustor-hardware.plg
+
+NOTICE
+[ "$MODE" != boot ] || echo "Asustor Control is now Asustor Hardware: https://github.com/luuvasara/unraid-asustor-hardware"
 rm -f /var/run/asustor-control/install-from
 </INLINE>
 </FILE>

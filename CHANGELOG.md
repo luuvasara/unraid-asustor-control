@@ -2,6 +2,11 @@
 
 Copied by the build from the <CHANGES> block of asustor-control.plg; edit the .plg, not this file.
 
+## 2026.12.18c
+- Asustor Control is now Asustor Hardware, with the same features, from its own repository: https://github.com/luuvasara/unraid-asustor-hardware. To move, install Asustor Hardware from Plugins, Install Plugin, with the address shown after this list or on that page. It takes over the settings of Asustor Control and removes it, so the two never run side by side.
+- This is the last release of Asustor Control; new versions come as Asustor Hardware.
+- On a server where Asustor Hardware is installed, Asustor Control does not install, so only one set of daemons runs.
+
 ## 2026.12.18a
 - Sleep blink: a bay's green LED blinks slowly, 2 s on and 2 s off, while Unraid reports its disk spun down, so a sleeping disk can be told from an idle one at the front. On the first I/O it is steady again at the next check (within a second with the default settings) and blinks off per I/O as before. On by default; switch it off under LEDs and Buttons, Sleep blink. Other rhythms: sleep_blink_on_ms and sleep_blink_off_ms in leds.cfg, ex. 2800 and 200.
 - Needs the kernel's LED timer trigger, which the LED/button add-on loads; without it, and for disks Unraid does not list (unassigned devices), the light stays steady as before.
